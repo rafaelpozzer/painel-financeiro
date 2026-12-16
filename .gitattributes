@@ -1,0 +1,4 @@
+# Texto sempre com fim de linha LF no repositório (evita diferenças Windows × Linux).
+* text=auto eol=lf
+*.xlsx binary
+*.png binary
