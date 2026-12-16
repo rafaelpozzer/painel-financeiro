@@ -72,7 +72,7 @@ export function TelaOrcamento() {
               projecao={ex.total.projecao !== null && ex.total.planejado > 0 ? ex.total.projecao / ex.total.planejado : null} />
             <p className="mt-2 text-sm text-slate-600">
               {ex.total.restante >= 0 ? <>Ainda pode gastar <Moeda centavos={ex.total.restante} className="font-semibold" />.</> : <>Passou <Moeda centavos={-ex.total.restante} className="font-semibold" /> do planejado.</>}
-              {mesAtual && ex.total.projecao !== null && <> No ritmo atual, termina o mês em <Moeda centavos={ex.total.projecao} className="font-semibold" />.</>}
+              {mesAtual && ex.total.projecao !== null && <> Pela projeção, termina o mês em <Moeda centavos={ex.total.projecao} className="font-semibold" />.</>}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Renda real <Moeda centavos={ex.rendaReal} /> (renda prevista − dívidas){mesAtual && ` · ${percentual(ex.fracaoDoMes, 0)} do mês já passou`}.
@@ -93,14 +93,14 @@ export function TelaOrcamento() {
                 <p className="mt-1.5 text-xs text-slate-500">
                   {item.restante >= 0 ? <>Restam {moeda(item.restante, prefs.ocultarValores)}</> : <>Passou {moeda(-item.restante, prefs.ocultarValores)}</>}
                   {mesAtual && item.statusProjetado && item.statusProjetado !== 'ok' && item.status !== 'estourado' && (
-                    <span className="font-medium text-amber-700"> · no ritmo atual, {item.statusProjetado === 'estourado' ? 'vai estourar' : 'chega perto do limite'}</span>
+                    <span className="font-medium text-amber-700"> · pela projeção, {item.statusProjetado === 'estourado' ? 'vai estourar' : 'chega perto do limite'}</span>
                   )}
                   {!item.entraNoTotal && ' · fora do total (como na planilha)'}
                 </p>
               </Cartao>
             ))}
           </div>
-          {mesAtual && <p className="text-xs text-slate-500">A parte cinza da barra é a projeção até o fim do mês no ritmo atual.</p>}
+          {mesAtual && <p className="text-xs text-slate-500">A parte cinza da barra é a projeção até o fim do mês: o que já foi gasto + o que você costuma gastar no resto do mês.</p>}
         </>
       )}
 

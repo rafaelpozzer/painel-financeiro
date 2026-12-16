@@ -8,14 +8,17 @@
 // - "Total" soma só os tipos cuja classificação é Despesa (hoje:
 //   Necessidades básicas, Educação e Lazer), deixando de fora Investimentos e
 //   Longo Prazo, como na planilha (decisão da Fase 0).
-// - No mês atual, projeta o gasto até o fim do mês pelo ritmo até hoje.
+// - No mês atual, projeta o fim do mês: gasto até hoje + o que você costuma
+//   gastar do dia seguinte até o fim do mês (média dos últimos 6 meses com
+//   lançamentos). Assim o aluguel pago no dia 5 não é "contado duas vezes".
+//   Sem histórico, usa o ritmo até hoje (regra de três).
 // =============================================================================
 
 import { diasNoMes, mesDe } from '../data/datas';
 import type { Chave, Classificacao, Orcamento } from '../data/tipos';
 import { razao } from './comparacao';
 import { nomeDoTipo } from './categorias';
-import { totaisPorMes, type Base } from './totais';
+import { mesesComDados, totaisPorMes, type Base } from './totais';
 
 /** Metas editadas no app (só os campos alterados). Ficam salvas no aparelho. */
 export interface EdicaoOrcamento {
@@ -82,6 +85,23 @@ export interface ExecucaoOrcamento {
 
 /** A partir de 80% do planejado fica "atenção"; acima de 100%, "estourado". */
 export const LIMITE_ATENCAO = 0.8;
+export const MESES_HISTORICO_PROJECAO = 6;
+
+/**
+ * Média, por tipo de fluxo, do que foi gasto DEPOIS do dia `dia` nos últimos
+ * meses com lançamentos antes de `mes`. null = sem histórico.
+ */
+export function gastoTipicoAposODia(base: Base, mes: string, dia: number): Map<Chave, number> | null {
+  const meses = mesesComDados(base).filter((m) => m < mes).slice(-MESES_HISTORICO_PROJECAO);
+  if (meses.length === 0) return null;
+  const doHistorico = new Set(meses);
+  const soma = new Map<Chave, number>();
+  for (const l of base.lancamentos) {
+    if (!doHistorico.has(l.mes) || Number(l.data.slice(8, 10)) <= dia) continue;
+    soma.set(l.tipoChave, (soma.get(l.tipoChave) ?? 0) + l.valorCentavos);
+  }
+  return new Map([...soma].map(([k, v]) => [k, Math.round(v / meses.length)]));
+}
 
 function status(valor: number, planejado: number): StatusOrcamento {
   if (planejado <= 0) return valor > 0 ? 'estourado' : 'ok';
@@ -99,12 +119,16 @@ export function execucaoOrcamento(base: Base, orc: Orcamento, mes: string, hoje:
   const ehMesAtual = mesDe(hoje) === mes;
   const dias = diasNoMes(mes);
   const fracaoDoMes = ehMesAtual ? Number(hoje.slice(8, 10)) / dias : mes < mesDe(hoje) ? 1 : 0;
-  const projetar = (v: number) => (ehMesAtual && fracaoDoMes > 0 ? Math.round(v / fracaoDoMes) : null);
+  const tipico = ehMesAtual ? gastoTipicoAposODia(base, mes, Number(hoje.slice(8, 10))) : null;
+  const projetar = (tipo: Chave, v: number): number | null => {
+    if (!ehMesAtual || fracaoDoMes <= 0) return null;
+    return tipico ? v + (tipico.get(tipo) ?? 0) : Math.round(v / fracaoDoMes);
+  };
 
   const itens: ItemOrcamento[] = Object.entries(orc.percentuais).map(([tipoChave, percentual]) => {
     const planejado = Math.round(renda * percentual);
     const realizado = t.porTipo[tipoChave] ?? 0;
-    const projecao = projetar(realizado);
+    const projecao = projetar(tipoChave, realizado);
     return {
       tipoChave,
       nome: orc.nomesTipos[tipoChave] ?? nomeDoTipo(base, tipoChave),
@@ -132,7 +156,7 @@ export function execucaoOrcamento(base: Base, orc: Orcamento, mes: string, hoje:
       realizado,
       restante: planejado - realizado,
       usado: razao(realizado, planejado),
-      projecao: projetar(realizado),
+      projecao: ehMesAtual ? noTotal.reduce((s, i) => s + (i.projecao ?? 0), 0) : null,
       status: status(realizado, planejado),
     },
     fracaoDoMes,

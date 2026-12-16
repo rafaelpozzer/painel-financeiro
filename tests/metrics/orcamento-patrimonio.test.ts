@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Orcamento, SnapshotPatrimonio } from '../../src/data/tipos';
-import { aplicarEdicao, execucaoOrcamento, rendaReal, somaPercentuais } from '../../src/metrics/orcamento';
+import { aplicarEdicao, execucaoOrcamento, gastoTipicoAposODia, rendaReal, somaPercentuais } from '../../src/metrics/orcamento';
 import {
   evolucaoPatrimonio,
   gastoMedioMensal,
@@ -41,16 +41,32 @@ describe('orçamento', () => {
     expect(ex.fracaoDoMes).toBe(1);
   });
 
-  it('mês atual: projeção pelo ritmo e status', () => {
+  it('mês atual: projeção = gasto até hoje + o típico do resto do mês', () => {
     const ex = execucaoOrcamento(base, ORC, '2026-12', '2026-12-16');
     const item = (k: string) => ex.itens.find((i) => i.tipoChave === k)!;
     expect(ex.fracaoDoMes).toBeCloseTo(16 / 31);
-    // Nec. básicas: 4000 de 4950 (81% → atenção); projeção 4000 ÷ (16/31) = 7750.
-    expect(item('necessidades básicas')).toMatchObject({ realizado: c(4000), status: 'atencao', projecao: c(7750), statusProjetado: 'estourado' });
+    // Nec. básicas: 4000 de 4950 (81% → atenção). Em novembro o aluguel foi no
+    // dia 10 (antes do dia 16), então não há gasto típico depois de hoje:
+    // projeção = 4000 (o aluguel não é contado duas vezes).
+    expect(item('necessidades básicas')).toMatchObject({ realizado: c(4000), status: 'atencao', projecao: c(4000), statusProjetado: 'atencao' });
+    expect(ex.total.projecao).toBe(c(4000 + 800));
     // Lazer: 800 de 900 → atenção.
     expect(item('lazer')).toMatchObject({ planejado: c(900), realizado: c(800), status: 'atencao' });
     expect(item('investimentos')).toMatchObject({ realizado: c(1000), entraNoTotal: false });
     expect(item('longo prazo').entraNoTotal).toBe(false);
+  });
+
+  it('sem histórico, projeta pelo ritmo (regra de três)', () => {
+    const soDezembro = { ...base, lancamentos: base.lancamentos.filter((l) => l.mes === '2026-12') };
+    const nb = execucaoOrcamento(soDezembro, ORC, '2026-12', '2026-12-16').itens.find((i) => i.tipoChave === 'necessidades básicas')!;
+    expect(nb.projecao).toBe(c(7750)); // 4000 ÷ (16/31)
+    expect(nb.statusProjetado).toBe('estourado');
+  });
+
+  it('gasto típico depois do dia: média dos meses anteriores', () => {
+    const t = gastoTipicoAposODia(base, '2026-12', 5)!;
+    expect(t.get('necessidades básicas')).toBe(c(5000)); // aluguel de 10/11
+    expect(gastoTipicoAposODia(base, '2026-11', 5)).toBeNull();
   });
 
   it('total = só Necessidades + Educação + Lazer (como na planilha)', () => {

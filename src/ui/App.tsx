@@ -4,6 +4,7 @@ import { Cabecalho } from './componentes/Cabecalho';
 import { BotaoDemo, BotaoImportar, FolhaResumoImportacao } from './componentes/Importacao';
 import { EstadoVazio } from './componentes/base';
 import { useApp } from './estado/AppEstado';
+import { TelaAnalise } from './telas/Analise';
 import { TelaEntrada } from './telas/Entrada';
 import { TelaGastos } from './telas/Gastos';
 import { TelaOrcamento } from './telas/Orcamento';
@@ -13,9 +14,6 @@ import { TelaMais } from './telas/Mais';
 import { TelaMensal } from './telas/Mensal';
 import { TelaResumo } from './telas/Resumo';
 
-function EmBreve({ nome, fase }: { nome: string; fase: number }) {
-  return <EstadoVazio titulo={nome} texto={`Esta tela chega na Fase ${fase}.`} />;
-}
 
 function BoasVindas() {
   const { erroImportacao } = useApp();
@@ -48,7 +46,7 @@ export function App() {
     entrada: <TelaEntrada />,
     mensal: <TelaMensal />,
     patrimonio: <TelaPatrimonio />,
-    analise: <EmBreve nome="Análise" fase={5} />,
+    analise: <TelaAnalise />,
     mais: <TelaMais />,
     gastos: <TelaGastos />,
     receitas: <TelaReceitas />,
