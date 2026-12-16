@@ -1,0 +1,30 @@
+/* Tailwind (gerado no build, nada é baixado da internet). */
+@import 'tailwindcss';
+
+@theme {
+  --color-marca: #0f766e;
+  --color-marca-clara: #ccfbf1;
+  --color-receita: #059669;
+  --color-gasto: #dc2626;
+  --color-investido: #2563eb;
+}
+
+html,
+body,
+#raiz {
+  height: 100%;
+}
+
+body {
+  /* Fonte do sistema: nenhuma fonte externa é carregada. */
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #f1f5f9;
+  color: #0f172a;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Números alinhados (R$ em colunas). */
+.numeros {
+  font-variant-numeric: tabular-nums;
+}
