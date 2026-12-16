@@ -18,14 +18,21 @@
 // - "Patrimônio": cabeçalho na linha 4 (B..F = contas em R$, G = exterior em
 //   US$, H = cotação, I = riqueza), meses a partir da linha 5;
 // - "Orçamento": % por tipo em D6:E10, Renda Prevista em E13, Dívidas em E14.
+//
+// Com `extras`, o backup leva também uma cópia COMPLETA dos dados do app numa
+// aba oculta ("_painel", veja backupEmbutido.ts). Importar esse arquivo pode
+// então RESTAURAR tudo exatamente (ids, edições, apagados, metas).
 // =============================================================================
 
+import { ABA_BACKUP, assinaturaDados, codificarBackup } from './backupEmbutido';
 import { isoParaSerial } from './datas';
+import { lerPlanilha } from './lerPlanilha';
 import { chaveDe } from './texto';
-import type { Categoria, ContaPatrimonio, Lancamento, Orcamento, SnapshotPatrimonio } from './tipos';
+import type { Categoria, ContaPatrimonio, DadosApp, Lancamento, Orcamento, SnapshotPatrimonio } from './tipos';
 import {
   AbaXml,
   abrirXlsx,
+  adicionarAbaOculta,
   caminhoDaAba,
   fecharXlsx,
   forcarRecalculo,
@@ -53,7 +60,17 @@ const FORMULA_TIPO = (col: number) =>
   `IF(TabEntradas[[#This Row],[Fluxo]]="","Cuidado! Campo automático, não preencher",IFERROR(VLOOKUP(TabEntradas[[#This Row],[Fluxo]],TabDespesas[[Fluxo]:[Classficação]],${col},FALSE),""))`;
 const FORMULA_MES = 'DATE(YEAR(TabEntradas[[#This Row],[Data]]),MONTH(TabEntradas[[#This Row],[Data]]),1)';
 
-export function exportarPlanilha(modelo: Uint8Array, dados: DadosParaExportar): Uint8Array {
+/** O que vai na aba oculta do backup (para restaurar exatamente). */
+export interface ExtrasBackup {
+  /** Os dados COMPLETOS do app (os mesmos de `dados`, normalmente). */
+  app: DadosApp;
+  /** Metas do orçamento editadas no app (preferências). */
+  edicaoOrcamento?: unknown;
+  /** Data/hora do backup (ISO). Padrão: agora. */
+  exportadoEm?: string;
+}
+
+export function exportarPlanilha(modelo: Uint8Array, dados: DadosParaExportar, extras?: ExtrasBackup): Uint8Array {
   const arquivos = abrirXlsx(modelo);
 
   const ultimaCategoria = escreverCategorias(arquivos, dados.categorias);
@@ -69,6 +86,17 @@ export function exportarPlanilha(modelo: Uint8Array, dados: DadosParaExportar): 
     gravarXml(arquivos, caminho, aba.toString());
   }
   forcarRecalculo(arquivos);
+
+  if (extras) {
+    // A assinatura é do que o app LÊ das abas visíveis deste mesmo arquivo:
+    // lemos o arquivo pronto (sem compressão, mais rápido) antes de pôr a cópia.
+    const lido = lerPlanilha(fecharXlsx(arquivos, 0), 'backup.xlsx');
+    const linhas = codificarBackup(
+      { app: extras.app, edicaoOrcamento: extras.edicaoOrcamento, exportadoEm: extras.exportadoEm ?? new Date().toISOString() },
+      assinaturaDados(lido),
+    );
+    adicionarAbaOculta(arquivos, ABA_BACKUP, linhas);
+  }
   return fecharXlsx(arquivos);
 }
 

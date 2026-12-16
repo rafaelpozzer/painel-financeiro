@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { saldosSugeridos } from '../../data/edicao';
 import { calcularRiqueza } from '../../data/normalizar';
 import type { Chave } from '../../data/tipos';
+import { somarMeses } from '../../data/datas';
 import { rotuloMesCurto } from '../../metrics/periodo';
 import { useApp } from '../estado/AppEstado';
 import { lerReaisDigitados, moeda } from '../formato';
@@ -64,6 +65,24 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
     return { saldos, invalidos, cot: lerCotacao(cotacao) };
   }, [contas, valores, cotacao]);
   const riqueza = calcularRiqueza(contas, lido.saldos, lido.cot ?? null);
+  // Saldos do mês anterior, mostrados ao lado de cada campo para conferir
+  // (um zero a mais ou a menos salta aos olhos).
+  const anterior = useMemo(
+    () => (dados && /^\d{4}-\d{2}$/.test(mes) ? saldosSugeridos(dados, somarMeses(mes, -1)) : null),
+    [dados, mes],
+  );
+
+  const apagar = async () => {
+    setSalvando(true);
+    try {
+      await apagarPatrimonio(mes);
+      aoFechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não consegui apagar.');
+    } finally {
+      setSalvando(false);
+    }
+  };
 
   const salvar = async () => {
     if (!/^\d{4}-\d{2}$/.test(mes)) return setErro('Escolha o mês.');
@@ -104,15 +123,26 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
           </div>
 
           <p className="text-slate-500">Saldo de cada conta no fim do mês (deixe vazio se não tiver).</p>
-          {contas.map((c) => (
-            <div key={c.chave} className="flex items-center gap-3">
-              <label htmlFor={`pat-${c.chave}`} className="w-32 shrink-0 font-medium">
-                {c.nome}<span className="block text-xs font-normal text-slate-500">{c.moeda === 'USD' ? 'em US$' : 'em R$'}</span>
-              </label>
-              <input id={`pat-${c.chave}`} inputMode="decimal" autoComplete="off" placeholder="0,00" className={`${campo} numeros`}
-                value={valores[c.chave] ?? ''} onChange={(e) => setValores({ ...valores, [c.chave]: e.target.value })} />
-            </div>
-          ))}
+          {contas.map((c) => {
+            const v = lido.saldos[c.chave];
+            const antes = anterior?.existe ? anterior.saldos[c.chave] : undefined;
+            const fmt = (n: number) => (c.moeda === 'USD' ? `US$ ${(n / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : moeda(n, prefs.ocultarValores));
+            return (
+              <div key={c.chave}>
+                <div className="flex items-center gap-3">
+                  <label htmlFor={`pat-${c.chave}`} className="w-32 shrink-0 font-medium">
+                    {c.nome}<span className="block text-xs font-normal text-slate-500">{c.moeda === 'USD' ? 'em US$' : 'em R$'}</span>
+                  </label>
+                  <input id={`pat-${c.chave}`} inputMode="decimal" autoComplete="off" placeholder="0,00" className={`${campo} numeros`}
+                    value={valores[c.chave] ?? ''} onChange={(e) => setValores({ ...valores, [c.chave]: e.target.value })} />
+                </div>
+                <p className="numeros mt-0.5 pl-35 text-xs text-slate-500">
+                  {v !== null && v !== undefined && <>= {fmt(v)}</>}
+                  {antes !== null && antes !== undefined && <> · mês anterior {fmt(antes)}</>}
+                </p>
+              </div>
+            );
+          })}
           {temDolar && (
             <div className="flex items-center gap-3">
               <label htmlFor="pat-cotacao" className="w-32 shrink-0 font-medium">
@@ -137,7 +167,7 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
                   <p className="text-slate-600">Apagar os saldos de {rotuloMesCurto(mes)}? O mês fica sem dado.</p>
                   <div className="flex gap-2">
                     <Botao variante="secundario" className="flex-1" aoTocar={() => setConfirmarApagar(false)}>Cancelar</Botao>
-                    <Botao variante="perigo" className="flex-1" aoTocar={async () => { await apagarPatrimonio(mes); aoFechar(); }}>Apagar</Botao>
+                    <Botao variante="perigo" className="flex-1" desativado={salvando} aoTocar={apagar}>Apagar</Botao>
                   </div>
                 </div>
               ) : (

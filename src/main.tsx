@@ -8,6 +8,10 @@ import { iniciarTema } from './ui/tema';
 
 iniciarTema();
 
+// Se um pedaço do app (carregado sob demanda) não existir mais no servidor —
+// versão nova publicada com o app aberto — recarrega para pegar a versão atual.
+window.addEventListener('vite:preloadError', () => location.reload());
+
 createRoot(document.getElementById('raiz')!).render(
   <StrictMode>
     <ProvedorApp>

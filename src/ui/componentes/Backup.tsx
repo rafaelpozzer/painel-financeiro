@@ -11,18 +11,20 @@ import { IconeAlerta, IconeDownload } from './Icones';
 
 /** Gera e baixa o .xlsx. O código de exportação só é carregado na hora. */
 function useExportar() {
-  const { base, registrarBackup } = useApp();
+  const { base, dados, prefs, registrarBackup } = useApp();
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState('');
 
   const exportar = async () => {
-    if (!base) return;
+    if (!base || !dados) return;
     setGerando(true);
     setErro('');
     try {
       const [{ exportarPlanilha }, resposta] = await Promise.all([import('../../data/exportarPlanilha'), fetch(urlModelo)]);
       if (!resposta.ok) throw new Error('Não achei o modelo da planilha.');
-      const bytes = exportarPlanilha(new Uint8Array(await resposta.arrayBuffer()), base);
+      // As abas visíveis recebem os dados (com as metas editadas); a aba oculta
+      // guarda a cópia completa do app, para restaurar exatamente.
+      const bytes = exportarPlanilha(new Uint8Array(await resposta.arrayBuffer()), base, { app: dados, edicaoOrcamento: prefs.edicaoOrcamento });
       const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = URL.createObjectURL(blob);
       Object.assign(document.createElement('a'), { href: url, download: `ControleFinanceiro_backup_${hojeIso()}.xlsx` }).click();
@@ -46,8 +48,8 @@ export function CartaoBackup() {
   return (
     <div className="space-y-2 text-sm">
       <p className="text-slate-600">
-        Baixa uma cópia de tudo (inclusive o que você lançou no app) no formato da sua planilha. Abre no Excel e pode ser
-        importada aqui de novo, por exemplo num celular novo. Guarde no Drive ou no computador.
+        Baixa uma cópia de tudo (inclusive o que você lançou no app) no formato da sua planilha. Abre no Excel e, importado
+        aqui, restaura tudo exatamente como estava (por exemplo num celular novo). Guarde no Drive ou no computador.
       </p>
       <p className={pendente ? 'text-amber-700' : 'text-slate-500'}>
         {dados?.ultimoBackup ? `Último backup: ${dataHoraBr(dados.ultimoBackup)}.` : 'Você ainda não fez nenhum backup.'}

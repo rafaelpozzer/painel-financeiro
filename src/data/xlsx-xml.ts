@@ -21,8 +21,9 @@ export function abrirXlsx(bytes: Uint8Array): ArquivosZip {
   return unzipSync(bytes);
 }
 
-export function fecharXlsx(arquivos: ArquivosZip): Uint8Array {
-  return zipSync(arquivos, { level: 6 });
+/** Fecha o ZIP. nivel = compressão (0 = sem compressão, mais rápido; 6 = padrão). */
+export function fecharXlsx(arquivos: ArquivosZip, nivel: 0 | 6 = 6): Uint8Array {
+  return zipSync(arquivos, { level: nivel });
 }
 
 export function lerXml(arquivos: ArquivosZip, caminho: string): string {
@@ -35,9 +36,37 @@ export function gravarXml(arquivos: ArquivosZip, caminho: string, xml: string): 
   arquivos[caminho] = strToU8(xml);
 }
 
-/** Escapa texto para dentro de XML. */
+/**
+ * Caracteres que o XML não aceita (o Excel diz que o arquivo está corrompido):
+ * controles (exceto tab, quebra de linha e retorno), U+FFFE, U+FFFF e
+ * "metades" de emoji soltas (surrogates sem par).
+ */
+const INVALIDOS_XML = /[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/** Remove os caracteres que não podem aparecer num arquivo XML. */
+export function limparParaXml(texto: string): string {
+  return texto.replace(INVALIDOS_XML, '');
+}
+
+/** Limite de caracteres de uma célula do Excel. */
+export const MAX_TEXTO_CELULA = 32767;
+
+/**
+ * Texto pronto para uma célula: sem caracteres inválidos e com no máximo
+ * 32.767 caracteres (sem cortar um emoji ao meio).
+ */
+export function textoParaCelula(texto: string): string {
+  let t = limparParaXml(texto);
+  if (t.length > MAX_TEXTO_CELULA) {
+    t = t.slice(0, MAX_TEXTO_CELULA);
+    if (/[\uD800-\uDBFF]$/.test(t)) t = t.slice(0, -1);
+  }
+  return t;
+}
+
+/** Escapa texto para dentro de XML (e remove os caracteres proibidos). */
 export function escaparXml(texto: string): string {
-  return texto
+  return limparParaXml(texto)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -226,7 +255,7 @@ function montarCelula(ref: string, conteudo: ConteudoCelula, estilo: string | nu
   const s = estilo ? ` s="${estilo}"` : '';
   if ('numero' in conteudo) return `<c r="${ref}"${s}><v>${conteudo.numero}</v></c>`;
   if ('texto' in conteudo) {
-    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${escaparXml(conteudo.texto)}</t></is></c>`;
+    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${escaparXml(textoParaCelula(conteudo.texto))}</t></is></c>`;
   }
   if ('formula' in conteudo) return `<c r="${ref}"${s}><f>${escaparXml(conteudo.formula)}</f></c>`;
   return `<c r="${ref}"${s}/>`;
@@ -283,4 +312,96 @@ export function orcamentoNoMesAtual(arquivos: ArquivosZip, nomeAba = 'Orçamento
   const aba = new AbaXml(lerXml(arquivos, caminho));
   aba.definir(ref, { formula: 'DATE(YEAR(TODAY()),MONTH(TODAY()),1)' });
   gravarXml(arquivos, caminho, aba.toString());
+}
+
+// -----------------------------------------------------------------------------
+// Aba oculta (cópia dos dados do app dentro do backup)
+// -----------------------------------------------------------------------------
+
+/** Maior número que aparece num padrão (ex.: sheetId="9" → 9). 0 se nenhum. */
+function maiorNumero(texto: string, padrao: RegExp): number {
+  let maior = 0;
+  for (const m of texto.matchAll(padrao)) maior = Math.max(maior, Number(m[1]));
+  return maior;
+}
+
+/**
+ * Acrescenta ao livro uma aba "muito oculta" (state="veryHidden": não aparece
+ * nem em Reexibir; só pelo editor de VBA) com um texto por linha na coluna A.
+ * Mexe em todos os lugares que o Excel confere, para abrir sem "reparar":
+ * - o XML da aba (xl/worksheets/sheetN.xml);
+ * - [Content_Types].xml (tipo do arquivo novo);
+ * - xl/workbook.xml (<sheet> com sheetId e r:id novos);
+ * - xl/_rels/workbook.xml.rels (relacionamento r:id → arquivo);
+ * - docProps/app.xml (lista de nomes das abas), se existir.
+ * Cada texto deve ter no máximo 32.767 caracteres (limite da célula).
+ */
+export function adicionarAbaOculta(arquivos: ArquivosZip, nomeAba: string, linhas: readonly string[]): void {
+  for (const t of linhas) {
+    if (t.length > MAX_TEXTO_CELULA) throw new Error('Texto grande demais para uma célula.');
+  }
+
+  // 1) Arquivo da aba, com um número que ainda não existe.
+  let n = 1;
+  while (arquivos[`xl/worksheets/sheet${n}.xml`]) n++;
+  const caminho = `xl/worksheets/sheet${n}.xml`;
+  const ultima = Math.max(1, linhas.length);
+  const corpo = linhas
+    .map((t, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="inlineStr"><is><t>${escaparXml(t)}</t></is></c></row>`)
+    .join('');
+  gravarXml(
+    arquivos,
+    caminho,
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      `<dimension ref="A1:A${ultima}"/><sheetData>${corpo}</sheetData></worksheet>`,
+  );
+
+  // 2) Tipo do arquivo.
+  const tipos = lerXml(arquivos, '[Content_Types].xml');
+  gravarXml(
+    arquivos,
+    '[Content_Types].xml',
+    tipos.replace(
+      '</Types>',
+      `<Override PartName="/${caminho}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+    ),
+  );
+
+  // 3) Relacionamento com um rId novo.
+  const rels = lerXml(arquivos, 'xl/_rels/workbook.xml.rels');
+  const rid = `rId${maiorNumero(rels, /\bId="rId(\d+)"/g) + 1}`;
+  gravarXml(
+    arquivos,
+    'xl/_rels/workbook.xml.rels',
+    rels.replace(
+      '</Relationships>',
+      `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${n}.xml"/></Relationships>`,
+    ),
+  );
+
+  // 4) A aba no livro, no fim da lista (a aba ativa continua a primeira visível).
+  const livro = lerXml(arquivos, 'xl/workbook.xml');
+  const sheetId = maiorNumero(livro, /<sheet\b[^>]*\bsheetId="(\d+)"/g) + 1;
+  gravarXml(
+    arquivos,
+    'xl/workbook.xml',
+    livro.replace('</sheets>', `<sheet name="${escaparXml(nomeAba)}" sheetId="${sheetId}" state="veryHidden" r:id="${rid}"/></sheets>`),
+  );
+
+  // 5) docProps/app.xml: o Excel lista ali os nomes das abas (primeiro grupo).
+  if (arquivos['docProps/app.xml']) {
+    const app = lerXml(arquivos, 'docProps/app.xml');
+    const grupo = /(<HeadingPairs>\s*<vt:vector\b[^>]*>\s*<vt:variant>\s*<vt:lpstr>(?:Planilhas|Worksheets)<\/vt:lpstr>\s*<\/vt:variant>\s*<vt:variant>\s*<vt:i4>)(\d+)(<\/vt:i4>)/.exec(app);
+    const titulos = /(<TitlesOfParts>\s*<vt:vector\b[^>]*\bsize=")(\d+)("[^>]*>)([\s\S]*?)(<\/vt:vector>\s*<\/TitlesOfParts>)/.exec(app);
+    if (grupo && titulos) {
+      const nAbas = Number(grupo[2]);
+      const itens = [...titulos[4]!.matchAll(/<vt:lpstr>[\s\S]*?<\/vt:lpstr>/g)].map((m) => m[0]);
+      itens.splice(nAbas, 0, `<vt:lpstr>${escaparXml(nomeAba)}</vt:lpstr>`);
+      const novo = app
+        .replace(grupo[0], `${grupo[1]}${nAbas + 1}${grupo[3]}`)
+        .replace(titulos[0], `${titulos[1]}${Number(titulos[2]) + 1}${titulos[3]}${itens.join('')}${titulos[5]}`);
+      gravarXml(arquivos, 'docProps/app.xml', novo);
+    }
+  }
 }

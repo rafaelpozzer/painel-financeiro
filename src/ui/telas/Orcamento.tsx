@@ -14,7 +14,7 @@ import { BottomSheet } from '../componentes/BottomSheet';
 import { IconeDireita, IconeEsquerda } from '../componentes/Icones';
 import { TituloComVoltar } from '../componentes/Voltar';
 import { useApp } from '../estado/AppEstado';
-import { lerReaisDigitados, moeda, percentual } from '../formato';
+import { centavosParaCampo, fracaoParaCampo, lerPercentualDigitado, lerReaisDigitados, moeda, percentual } from '../formato';
 
 const COR_STATUS: Record<StatusOrcamento, string> = { ok: 'bg-receita', atencao: 'bg-amber-500', estourado: 'bg-gasto' };
 const NOME_STATUS: Record<StatusOrcamento, string> = { ok: 'No limite', atencao: 'Atenção', estourado: 'Estourou' };
@@ -34,13 +34,23 @@ export function TelaOrcamento() {
   const { base, dados, periodo, prefs, alterarPrefs, hoje, abrirLancamentos } = useApp();
   const meses = useMemo(() => mesesDoPeriodo(periodo), [periodo]);
   const [indice, setIndice] = useState(meses.length - 1);
+  // Período mudou (no topo) → volta para o último mês do novo período.
+  const chavePeriodo = meses.join();
+  const [chaveVista, setChaveVista] = useState(chavePeriodo);
+  if (chaveVista !== chavePeriodo) {
+    setChaveVista(chavePeriodo);
+    setIndice(meses.length - 1);
+  }
   const [editando, setEditando] = useState(false);
   const i = Math.min(indice, meses.length - 1);
   const mes = meses[i]!;
   const orc = base!.orcamento;
 
   const ex = useMemo(() => (orc ? execucaoOrcamento(base!, orc, mes, hoje) : null), [base, orc, mes, hoje]);
-  const mesAtual = ex !== null && ex.fracaoDoMes > 0 && ex.fracaoDoMes < 1;
+  // Mês em andamento (inclusive no último dia dele).
+  const mesAtual = ex !== null && mes === hoje.slice(0, 7);
+  // No começo de um mês sem histórico não há projeção (só o realizado).
+  const temProjecao = mesAtual && ex.metodoProjecao !== null && ex.metodoProjecao !== 'realizado';
   const editado = prefs.edicaoOrcamento !== undefined;
 
   const abrirTipo = (item: ItemOrcamento) => abrirLancamentos({ periodo: periodoDeMeses(mes, mes), tipos: [item.tipoChave] });
@@ -72,7 +82,7 @@ export function TelaOrcamento() {
               projecao={ex.total.projecao !== null && ex.total.planejado > 0 ? ex.total.projecao / ex.total.planejado : null} />
             <p className="mt-2 text-sm text-slate-600">
               {ex.total.restante >= 0 ? <>Ainda pode gastar <Moeda centavos={ex.total.restante} className="font-semibold" />.</> : <>Passou <Moeda centavos={-ex.total.restante} className="font-semibold" /> do planejado.</>}
-              {mesAtual && ex.total.projecao !== null && <> Pela projeção, termina o mês em <Moeda centavos={ex.total.projecao} className="font-semibold" />.</>}
+              {temProjecao && ex.total.projecao !== null && <> Pela projeção, termina o mês em <Moeda centavos={ex.total.projecao} className="font-semibold" />.</>}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Renda real <Moeda centavos={ex.rendaReal} /> (renda prevista − dívidas){mesAtual && ` · ${percentual(ex.fracaoDoMes, 0)} do mês já passou`}.
@@ -92,7 +102,7 @@ export function TelaOrcamento() {
                 <Barra usado={item.usado} status={item.status} projecao={item.projecao !== null && item.planejado > 0 ? item.projecao / item.planejado : null} />
                 <p className="mt-1.5 text-xs text-slate-500">
                   {item.restante >= 0 ? <>Restam {moeda(item.restante, prefs.ocultarValores)}</> : <>Passou {moeda(-item.restante, prefs.ocultarValores)}</>}
-                  {mesAtual && item.statusProjetado && item.statusProjetado !== 'ok' && item.status !== 'estourado' && (
+                  {temProjecao && item.statusProjetado && item.statusProjetado !== 'ok' && item.status !== 'estourado' && (
                     <span className="font-medium text-amber-700"> · pela projeção, {item.statusProjetado === 'estourado' ? 'vai estourar' : 'chega perto do limite'}</span>
                   )}
                   {!item.entraNoTotal && ' · fora do total (como na planilha)'}
@@ -100,7 +110,7 @@ export function TelaOrcamento() {
               </Cartao>
             ))}
           </div>
-          {mesAtual && <p className="text-xs text-slate-500">A parte cinza da barra é a projeção até o fim do mês: o que já foi gasto + o que você costuma gastar no resto do mês.</p>}
+          {temProjecao && <p className="text-xs text-slate-500">A parte cinza da barra é a projeção até o fim do mês: o que já foi gasto + o que você costuma gastar no resto do mês.</p>}
         </>
       )}
 
@@ -124,25 +134,20 @@ export function TelaOrcamento() {
 
 /** Folha para editar renda prevista, dívidas e o % de cada tipo. */
 function FolhaEditarMetas({ aoFechar }: { aoFechar: () => void }) {
-  const { base, alterarPrefs } = useApp();
+  const { base, alterarPrefs, prefs } = useApp();
   const orc = base!.orcamento;
   // Tipos editáveis: os da planilha, ou (sem aba Orçamento) os de gasto + investimento.
   const tipos: Chave[] = orc && Object.keys(orc.percentuais).length
     ? Object.keys(orc.percentuais)
     : [...tiposDeGasto(base!), TIPOS.investimentos];
-  const paraTexto = (c: number) => (c / 100).toFixed(2).replace('.', ',');
 
-  const [renda, setRenda] = useState(paraTexto(orc?.rendaPrevistaCentavos ?? 0));
-  const [dividas, setDividas] = useState(paraTexto(orc?.dividasCentavos ?? 0));
+  const [renda, setRenda] = useState(centavosParaCampo(orc?.rendaPrevistaCentavos ?? 0));
+  const [dividas, setDividas] = useState(centavosParaCampo(orc?.dividasCentavos ?? 0));
   const [pcts, setPcts] = useState<Record<Chave, string>>(
-    Object.fromEntries(tipos.map((t) => [t, String(Math.round((orc?.percentuais[t] ?? 0) * 1000) / 10).replace('.', ',')])),
+    Object.fromEntries(tipos.map((t) => [t, fracaoParaCampo(orc?.percentuais[t] ?? 0)])),
   );
 
-  const lerPct = (s: string) => {
-    const n = Number(s.replace(',', '.'));
-    return Number.isFinite(n) ? n / 100 : 0;
-  };
-  const percentuais = Object.fromEntries(tipos.map((t) => [t, lerPct(pcts[t] ?? '0')]));
+  const percentuais = Object.fromEntries(tipos.map((t) => [t, lerPercentualDigitado(pcts[t] ?? '0') ?? 0]));
   const soma = somaPercentuais({ percentuais, nomesTipos: {}, rendaPrevistaCentavos: 0, dividasCentavos: 0 });
   const rendaC = lerReaisDigitados(renda) ?? 0;
   const dividasC = lerReaisDigitados(dividas) ?? 0;
@@ -160,7 +165,7 @@ function FolhaEditarMetas({ aoFechar }: { aoFechar: () => void }) {
         <label className="text-slate-600">Renda prevista (R$)<input inputMode="decimal" className={campo} value={renda} onChange={(e) => setRenda(e.target.value)} /></label>
         <label className="text-slate-600">Dívidas (R$)<input inputMode="decimal" className={campo} value={dividas} onChange={(e) => setDividas(e.target.value)} /></label>
       </div>
-      <p className="mt-2 text-xs text-slate-500">Renda real = {moeda(rendaReal({ percentuais, nomesTipos: {}, rendaPrevistaCentavos: rendaC, dividasCentavos: dividasC }))}</p>
+      <p className="mt-2 text-xs text-slate-500">Renda real = {moeda(rendaReal({ percentuais, nomesTipos: {}, rendaPrevistaCentavos: rendaC, dividasCentavos: dividasC }), prefs.ocultarValores)}</p>
 
       <h3 className="mb-2 mt-5 text-sm font-semibold text-slate-500">% da renda real para cada tipo</h3>
       <ul className="space-y-2">

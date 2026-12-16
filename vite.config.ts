@@ -3,18 +3,54 @@
 // - VitePWA: gera o manifesto (app instalável) e o service worker, que guarda
 //   TODOS os arquivos do app no aparelho para funcionar offline. Os dados da
 //   planilha nunca passam pelo service worker: ficam no IndexedDB.
+import { createHash } from 'node:crypto';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+/**
+ * Política de segurança (CSP) no app publicado: o navegador só deixa o app
+ * carregar arquivos dele mesmo e BLOQUEIA qualquer envio para outro site
+ * (connect-src 'self'). É a garantia, no próprio navegador, de que os dados
+ * não saem do aparelho. O script inline do tema entra pelo hash dele.
+ * Só no build: o servidor de desenvolvimento precisa de scripts inline.
+ */
+function politicaDeSeguranca(): Plugin {
+  return {
+    name: 'politica-de-seguranca',
+    apply: 'build',
+    transformIndexHtml(html) {
+      const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+        (m) => `'sha256-${createHash('sha256').update(m[1]!).digest('base64')}'`,
+      );
+      const csp = [
+        "default-src 'self'",
+        `script-src 'self' ${hashes.join(' ')}`,
+        "style-src 'self' 'unsafe-inline'", // gráficos e larguras de barras usam style=""
+        "img-src 'self' data: blob:",
+        "connect-src 'self'",
+        "worker-src 'self'",
+        "manifest-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'none'",
+      ].join('; ');
+      return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`);
+    },
+  };
+}
 
 export default defineConfig({
   base: './',
   plugins: [
     react(),
     tailwindcss(),
+    politicaDeSeguranca(),
     VitePWA({
-      registerType: 'autoUpdate', // nova versão publicada → atualiza sozinho
+      // Nova versão publicada → o app mostra "Atualizar" (src/ui/componentes/AvisoAtualizacao).
+      // Trocar sozinho no meio do uso quebrava importar/backup na primeira abertura.
+      registerType: 'prompt',
       includeAssets: ['favicon-32.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Painel Financeiro',

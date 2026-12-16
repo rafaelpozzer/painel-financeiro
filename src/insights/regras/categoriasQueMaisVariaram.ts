@@ -1,8 +1,9 @@
 // Categoria de gasto que mais mudou contra o período de comparação.
 // Precisa de período de comparação com lançamentos. Ignora mudanças < R$ 50.
+// Impacto = mudança em R$ por mês do período.
 import { rankingCategorias } from '../../metrics/categorias';
 import { totaisDoPeriodo } from '../../metrics/totais';
-import { frase, P, R } from '../apoio';
+import { frase, P, porMes, R } from '../apoio';
 import type { Regra } from '../tipos';
 
 const MINIMO = 5000; // R$ 50,00
@@ -35,7 +36,7 @@ export const categoriasQueMaisVariaram: Regra = ({ base, periodo, comparacao }) 
     destaque: frase`${subiu ? '+' : '−'}${R(Math.abs(v.delta))}`,
     texto,
     severidade: subiu ? 'atencao' : 'positivo',
-    impacto: v.delta,
+    impacto: porMes(v.delta, periodo), // R$ por mês do período
     filtro: { periodo, categorias: [maior.chave] },
   };
 };

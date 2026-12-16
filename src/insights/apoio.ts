@@ -1,8 +1,24 @@
 // Funções de apoio usadas por várias regras de insight.
 import { mesDe } from '../data/datas';
 import type { Classificacao } from '../data/tipos';
+import { mesesDoPeriodo, type Periodo } from '../metrics/periodo';
 import { mesesComDados } from '../metrics/totais';
 import type { ContextoInsight, Trecho } from './tipos';
+
+/**
+ * Converte um valor do período inteiro em "R$ por mês" (divide pelo número
+ * de meses do período). Usado no `impacto` dos insights, para que um período
+ * de 12 meses não pareça 12 vezes mais importante que um de 1 mês.
+ */
+export function porMes(valor: number, periodo: Periodo): number {
+  const n = Math.max(1, mesesDoPeriodo(periodo).length);
+  return Math.round(valor / n);
+}
+
+/** Primeira letra maiúscula ("março" → "Março"). */
+export function maiuscula(texto: string): string {
+  return texto ? texto[0]!.toUpperCase() + texto.slice(1) : texto;
+}
 
 /** Classificações que contam como gasto (igual ao resto do app). */
 export const GASTOS: Classificacao[] = ['Despesa', 'Despesa Futura'];

@@ -18,6 +18,7 @@ import { projecaoFimDoAno } from './regras/projecaoFimDoAno';
 import { rendaExtra } from './regras/rendaExtra';
 import { reservaEmergencia } from './regras/reservaEmergencia';
 import { sazonalidade } from './regras/sazonalidade';
+import { semCategoria } from './regras/semCategoria';
 import { taxaPoupancaVsMedia12m } from './regras/taxaPoupancaVsMedia12m';
 import type { ContextoInsight, Insight, Regra, Severidade } from './tipos';
 
@@ -37,14 +38,19 @@ export const REGRAS: Regra[] = [
   custoAssinaturas,
   projecaoFimDoAno,
   sazonalidade,
+  semCategoria,
 ];
 
 const PRIORIDADE: Record<Severidade, number> = { alerta: 0, atencao: 1, positivo: 2, info: 3 };
 
-/** Ordena por |impacto em R$|; empate → alerta > atenção > positivo > info. */
+/**
+ * Ordena primeiro pela GRAVIDADE (alerta > atenção > positivo > info) e,
+ * dentro da mesma gravidade, pelo |impacto| em R$ por mês (maior primeiro).
+ * Assim um alerta pequeno nunca fica escondido atrás de uma informação grande.
+ */
 export function ordenarInsights(lista: Insight[]): Insight[] {
   return [...lista].sort(
-    (a, b) => Math.abs(b.impacto) - Math.abs(a.impacto) || PRIORIDADE[a.severidade] - PRIORIDADE[b.severidade],
+    (a, b) => PRIORIDADE[a.severidade] - PRIORIDADE[b.severidade] || Math.abs(b.impacto) - Math.abs(a.impacto),
   );
 }
 

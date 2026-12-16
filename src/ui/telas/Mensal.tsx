@@ -33,11 +33,18 @@ export function TelaMensal() {
   const meses = useMemo(() => mesesDoPeriodo(periodo), [periodo]);
   const tabela = useMemo(() => tabelaMensal(base!, meses), [base, meses]);
   const [indice, setIndice] = useState(meses.length - 1);
+  // Período mudou (no topo) → volta para o último mês do novo período.
+  const chavePeriodo = meses.join();
+  const [chaveVista, setChaveVista] = useState(chavePeriodo);
+  if (chaveVista !== chavePeriodo) {
+    setChaveVista(chavePeriodo);
+    setIndice(meses.length - 1);
+  }
   const [ocultarZeradas, setOcultarZeradas] = useState(true);
   const i = Math.min(indice, meses.length - 1);
   const mes = meses[i]!;
 
-  const valorTexto = (l: LinhaTabela, v: number | null) => (l.formato === 'percentual' ? percentual(v) : moeda(v ?? 0, oc));
+  const valorTexto = (l: LinhaTabela, v: number | null) => (l.formato === 'percentual' ? percentual(v) : v === null ? '—' : moeda(v, oc));
   const visivel = (l: LinhaTabela) => !ocultarZeradas || l.destaque !== 'normal' || l.valores.some((v) => v !== 0);
   const estiloLinha = (l: LinhaTabela) =>
     l.destaque === 'total' ? 'font-semibold bg-slate-50' : l.destaque === 'indicador' ? 'text-xs text-slate-500 italic' : '';

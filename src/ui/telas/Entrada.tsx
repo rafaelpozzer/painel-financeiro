@@ -1,7 +1,7 @@
 // Tela Entrada: lista dos lançamentos com busca, filtros (folha inferior),
 // chips dos filtros ativos, ordenação, total filtrado, detalhes e CSV.
 // Botão "+" para lançar uma entrada nova; nos detalhes, corrigir ou apagar.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { gerarCsv } from '../../data/csv';
 import { CHAVE_SEM_CATEGORIA, SEM_CATEGORIA } from '../../data/normalizar';
 import type { Chave, Classificacao, Lancamento } from '../../data/tipos';
@@ -21,7 +21,7 @@ import { BottomSheet } from '../componentes/BottomSheet';
 import { FormLancamento } from '../componentes/FormLancamento';
 import { IconeAdicionar, IconeBusca, IconeDownload, IconeEditar, IconeFiltro } from '../componentes/Icones';
 import { useApp } from '../estado/AppEstado';
-import { dataBr, lerReaisDigitados, moeda } from '../formato';
+import { centavosParaCampo, dataBr, lerReaisDigitados, moeda } from '../formato';
 
 const CLASSIFICACOES: Classificacao[] = ['Receita', 'Despesa', 'Despesa Futura', 'Investimentos', 'Sem categoria'];
 const ORDENACOES: { valor: string; nome: string }[] = [
@@ -68,7 +68,8 @@ export function TelaEntrada() {
     const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), { href: url, download: `lancamentos_${periodoEfetivo.inicio}_${periodoEfetivo.fim}.csv` });
     a.click();
-    URL.revokeObjectURL(url);
+    // Alguns Androids ainda estão lendo o arquivo logo após o clique.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   // Chips dos filtros ativos (cada um com ×).
@@ -78,7 +79,7 @@ export function TelaEntrada() {
   filtro.categorias?.forEach((c) => chips.push({ chave: `c${c}`, texto: nomeDaCategoria(base!, c), remover: () => mudar({ categorias: alternar(filtro.categorias, c) }) }));
   filtro.classificacoes?.forEach((c) => chips.push({ chave: `k${c}`, texto: c, remover: () => mudar({ classificacoes: alternar(filtro.classificacoes, c) }) }));
   if (filtro.valorMin !== undefined || filtro.valorMax !== undefined) {
-    const t = [filtro.valorMin !== undefined && `≥ ${moeda(filtro.valorMin)}`, filtro.valorMax !== undefined && `≤ ${moeda(filtro.valorMax)}`].filter(Boolean).join(' e ');
+    const t = [filtro.valorMin !== undefined && `≥ ${moeda(filtro.valorMin, prefs.ocultarValores)}`, filtro.valorMax !== undefined && `≤ ${moeda(filtro.valorMax, prefs.ocultarValores)}`].filter(Boolean).join(' e ');
     chips.push({ chave: 'v', texto: t, remover: () => mudar({ valorMin: undefined, valorMax: undefined }) });
   }
 
@@ -207,6 +208,13 @@ function FolhaFiltros({ aberto, aoFechar, filtro, mudar }: {
   const visiveis = filtro.tipos?.length ? categorias.filter((c) => filtro.tipos!.includes(c.tipoChave)) : categorias;
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
+  // Ao abrir, os campos mostram a faixa que está valendo (e ficam vazios se
+  // o chip da faixa foi removido) — senão um "Aplicar" traria a faixa de volta.
+  useEffect(() => {
+    if (!aberto) return;
+    setMin(centavosParaCampo(filtro.valorMin));
+    setMax(centavosParaCampo(filtro.valorMax));
+  }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <BottomSheet aberto={aberto} titulo="Filtros" aoFechar={aoFechar}

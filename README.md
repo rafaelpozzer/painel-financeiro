@@ -48,7 +48,10 @@ cópia fora do celular, o app exporta um backup no formato da planilha.
      num mês da lista para corrigi-lo.
 6. **Backup**: Mais → **Baixar backup (.xlsx)** gera a sua planilha (com
    fórmulas, tabelas e gráficos) com todos os dados de hoje. Ela abre no Excel e
-   pode ser importada no app para restaurar.
+   guarda, numa aba oculta, a cópia completa do app. Importada de volta, o app
+   pergunta: **Restaurar** (substitui tudo, exatamente como estava) ou
+   **Mesclar** (junta sem duplicar). Se o backup foi alterado no Excel depois,
+   ele é tratado como uma planilha comum.
 
 ### Importar de novo (mescla)
 
@@ -59,9 +62,19 @@ Importar uma planilha com o app já em uso **não apaga nada**:
 - o que você lançou, corrigiu ou apagou no app fica como está (um lançamento
   apagado no app não volta);
 - categorias novas da planilha são acrescentadas;
+- categorias que já vieram da planilha seguem o que estiver nela (tipo,
+  classificação, descrição);
 - meses de patrimônio editados no app são mantidos; os outros são atualizados;
+  meses apagados no app continuam apagados;
+- contas que saíram do cabeçalho do Patrimônio (ex.: renomeadas) e não têm
+  saldo em nenhum mês são retiradas;
+- lançamentos que estavam no app mas **sumiram do arquivo** (apagados ou
+  corrigidos no Excel) aparecem no resumo, com um botão para removê-los;
 - o orçamento (% e renda) vem da planilha; metas editadas no app continuam
   valendo por cima.
+
+Antes de cada importação o app guarda uma cópia: **Desfazer** (no resumo ou em
+Mais) volta tudo como estava.
 
 Se você lançar a mesma despesa no app **e** no Excel, ela aparece duas vezes.
 Escolha um lugar para lançar (o app) e use a planilha só como backup.
@@ -69,7 +82,14 @@ Escolha um lugar para lançar (o app) e use a planilha só como backup.
 Dicas:
 
 - O **período** no topo vale para todas as telas, assim como a **comparação**
-  (período anterior ou mesmo período do ano passado).
+  (período anterior ou mesmo período do ano passado). Além dos atalhos
+  ("Este ano", "Tudo (visão geral)"...), dá para marcar meses soltos com
+  caixinhas: **Todos**, uma por **ano** e uma por **mês**.
+- **Patrimônio** tem período próprio: por padrão mostra desde o primeiro saldo
+  até hoje; dá para escolher um ano, os últimos 12 meses ou o período do topo.
+- Valores aceitam "1.500", "1.500,00" ou "1500"; embaixo do campo aparece como
+  o app entendeu (= R$ 1.500,00).
+- Quando sai uma versão nova do app, aparece **Atualizar** na parte de baixo.
 - O **olho** no topo esconde os valores (bom para usar em público).
 - Tocar num card, numa barra, numa fatia ou numa linha abre a lista de
   lançamentos já filtrada.

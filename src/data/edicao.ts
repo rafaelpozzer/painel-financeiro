@@ -12,8 +12,17 @@
 // - Lançamentos criados no app nunca são mexidos pela importação. Se você
 //   lançar a mesma coisa no app e no Excel, ela aparece duas vezes.
 // - Categorias: as novas da planilha são acrescentadas; as do app ficam.
-// - Patrimônio: meses editados no app têm prioridade; os outros são
-//   atualizados pela planilha.
+// - Lançamentos da planilha que SUMIRAM do arquivo (apagados ou corrigidos
+//   no Excel) não são apagados sozinhos: a mescla os lista
+//   (sumiramDoArquivo / possiveisCorrecoes) e a tela oferece removerLancamentos().
+// - Categorias que vieram da planilha seguem o arquivo (tipo, classificação,
+//   descrição); as criadas no app ficam como estão.
+// - Patrimônio: meses editados no app têm prioridade; meses apagados no app
+//   não voltam (mesesIgnorados); os outros são atualizados pela planilha.
+//   As contas seguem o cabeçalho do arquivo (uma conta renomeada no Excel
+//   substitui a antiga, se a antiga não tiver mais saldo em nenhum mês).
+// - Backup do app (arquivo com a cópia completa): mescla pelos ids, ou
+//   restaurarBackup() para substituir tudo.
 // - Orçamento: vem da planilha (as metas editadas no app ficam nas
 //   preferências e continuam valendo por cima).
 //
@@ -86,28 +95,108 @@ export function reclassificar(lancamentos: readonly Lancamento[], categorias: re
 
 export interface ResumoMescla {
   primeiraImportacao: boolean;
+  /** true = o arquivo era um backup do app e foi mesclado pelos ids (sem duplicar). */
+  mescladoPorId: boolean;
   lancamentosNovos: number;
   lancamentosJaNoApp: number;
   /** Linhas da planilha que você apagou ou editou no app (continuam de fora). */
   lancamentosIgnorados: number;
+  /**
+   * Lançamentos que vieram da planilha, NÃO foram editados no app e não estão
+   * mais no arquivo (apagados ou corrigidos no Excel). Não são apagados
+   * sozinhos: a tela pode oferecer removerLancamentos() com os ids deles.
+   */
+  sumiramDoArquivo: Lancamento[];
+  /**
+   * Prováveis correções feitas no Excel: uma linha nova do arquivo com a mesma
+   * data e o mesmo Fluxo de uma que sumiu (ex.: valor corrigido). A nova já
+   * entrou; a antiga (`antigo`) também está em sumiramDoArquivo.
+   */
+  possiveisCorrecoes: { antigo: Lancamento; novo: Lancamento }[];
   categoriasNovas: string[];
+  /** Categorias da planilha cujo tipo/classificação/descrição mudou no arquivo. */
+  categoriasAlteradas: string[];
+  /** Contas que saíram do cabeçalho do Patrimônio e não têm saldo em nenhum mês (ex.: renomeadas no Excel). */
+  contasRemovidas: string[];
   mesesPatrimonioNovos: number;
   mesesPatrimonioAtualizados: number;
   /** Meses editados no app que a planilha não sobrescreveu. */
   mesesPatrimonioMantidos: number;
+  /** Meses apagados no app que o arquivo ainda tem (continuam apagados). */
+  mesesPatrimonioIgnorados: number;
 }
 
+/** Tira os campos que só existem na leitura de um arquivo (nunca vão para o app). */
+function semCamposDeArquivo<T extends DadosImportados>(d: T): Omit<T, 'backup' | 'backupDesatualizado'> {
+  const { backup: _b, backupDesatualizado: _d, ...resto } = d;
+  return resto;
+}
+
+/** Lançamento da planilha que foi alterado no app (os dados não batem mais com a impressão). */
+function editadoNoApp(l: Lancamento): boolean {
+  if (!l.origem) return false;
+  return l.origem.slice(0, l.origem.lastIndexOf('#')) !== base(l);
+}
+
+/**
+ * Patrimônio: o mês editado no app vence; mês apagado no app (lápide em
+ * mesesIgnorados) não volta; os outros o arquivo atualiza ou acrescenta.
+ */
+function mesclarPatrimonio(atual: DadosApp, doArquivo: readonly SnapshotPatrimonio[]) {
+  const porMes = new Map(atual.patrimonio.map((s) => [s.mes, s]));
+  const lapides = new Set(atual.mesesIgnorados ?? []);
+  let novos = 0;
+  let atualizados = 0;
+  let mantidos = 0;
+  let ignorados = 0;
+  for (const s of doArquivo) {
+    const existente = porMes.get(s.mes);
+    if (lapides.has(s.mes) && !existente) {
+      ignorados++;
+    } else if (!existente) {
+      porMes.set(s.mes, s);
+      novos++;
+    } else if (existente.editadoNoApp) {
+      mantidos++;
+    } else {
+      if (JSON.stringify(existente) !== JSON.stringify(s)) atualizados++;
+      porMes.set(s.mes, s);
+    }
+  }
+  const patrimonio = [...porMes.values()].sort((a, b) => a.mes.localeCompare(b.mes));
+  return { patrimonio, novos, atualizados, mantidos, ignorados };
+}
+
+/**
+ * Importa uma planilha para dentro do app (MESCLA; veja o topo do arquivo).
+ *
+ * Se o arquivo for um backup do app (`novo.backup`) e mesmo assim você
+ * escolher mesclar, a mescla é pelos IDS dos lançamentos (que o backup
+ * guarda), e não pela impressão digital: assim um lançamento criado ou
+ * editado no app não aparece duas vezes. Para trocar tudo pelo backup, use
+ * restaurarBackup().
+ */
 export function mesclarImportacao(
   atual: DadosApp | null,
   novo: DadosImportados,
   agora: string,
 ): { dados: DadosApp; mescla: ResumoMescla } {
-  const imp = impressoes(novo.lancamentos);
-  const importados = novo.lancamentos.map((l, i) => ({ ...l, id: `P:${imp[i]}`, origem: imp[i] }));
+  const arquivo = semCamposDeArquivo(novo);
+  const vazio = {
+    mescladoPorId: false,
+    sumiramDoArquivo: [],
+    possiveisCorrecoes: [],
+    categoriasAlteradas: [],
+    contasRemovidas: [],
+    mesesPatrimonioIgnorados: 0,
+  };
+
+  const imp = impressoes(arquivo.lancamentos);
+  const importados = arquivo.lancamentos.map((l, i) => ({ ...l, id: `P:${imp[i]}`, origem: imp[i] }));
 
   if (!atual) {
     const dados: DadosApp = {
-      ...novo,
+      ...arquivo,
       lancamentos: importados,
       versao: 2,
       ignorados: [],
@@ -117,22 +206,37 @@ export function mesclarImportacao(
     return {
       dados,
       mescla: {
+        ...vazio,
         primeiraImportacao: true,
         lancamentosNovos: importados.length,
         lancamentosJaNoApp: 0,
         lancamentosIgnorados: 0,
         categoriasNovas: [],
-        mesesPatrimonioNovos: novo.patrimonio.length,
+        mesesPatrimonioNovos: arquivo.patrimonio.length,
         mesesPatrimonioAtualizados: 0,
         mesesPatrimonioMantidos: 0,
       },
     };
   }
 
-  // Categorias: as do app + as novas da planilha.
+  if (novo.backup) return mesclarBackup(atual, novo.backup.app, agora);
+
+  // Categorias: as do app + as novas da planilha. As que vieram da planilha
+  // (não criadas no app) seguem o arquivo: tipo, classificação e descrição.
+  const doArquivo = new Map(arquivo.categorias.map((c) => [c.chave, c]));
+  const categoriasAlteradas: string[] = [];
+  const atualizadas = atual.categorias.map((c) => {
+    const f = doArquivo.get(c.chave);
+    if (!f || c.criadaNoApp) return c;
+    if (f.tipoChave === c.tipoChave && f.tipoNome === c.tipoNome && f.classificacao === c.classificacao && f.descricao === c.descricao) {
+      return c;
+    }
+    categoriasAlteradas.push(c.nome);
+    return { ...c, tipoChave: f.tipoChave, tipoNome: f.tipoNome, classificacao: f.classificacao, descricao: f.descricao };
+  });
   const chavesCat = new Set(atual.categorias.map((c) => c.chave));
-  const categoriasNovas = novo.categorias.filter((c) => !chavesCat.has(c.chave));
-  const categorias = [...atual.categorias, ...categoriasNovas];
+  const categoriasNovas = arquivo.categorias.filter((c) => !chavesCat.has(c.chave));
+  const categorias = [...atualizadas, ...categoriasNovas];
 
   // Lançamentos: só entra impressão nova.
   const jaNoApp = new Set(atual.lancamentos.map((l) => l.origem).filter((o): o is string => !!o));
@@ -146,29 +250,37 @@ export function mesclarImportacao(
     else entram.push(l);
   }
   const lancamentos = ordenar(reclassificar([...atual.lancamentos, ...entram], categorias));
+  const porId = new Map(lancamentos.map((l) => [l.id, l]));
 
-  // Contas: as do app + as novas da planilha.
-  const chavesConta = new Set(atual.contas.map((c) => c.chave));
-  const contas = [...atual.contas, ...novo.contas.filter((c) => !chavesConta.has(c.chave))].map((c, i) => ({ ...c, ordem: i }));
-
-  // Patrimônio: editado no app vence; o resto a planilha atualiza.
-  const porMes = new Map(atual.patrimonio.map((s) => [s.mes, s]));
-  let novos = 0;
-  let atualizados = 0;
-  let mantidos = 0;
-  for (const s of novo.patrimonio) {
-    const existente = porMes.get(s.mes);
-    if (!existente) {
-      porMes.set(s.mes, s);
-      novos++;
-    } else if (existente.editadoNoApp) {
-      mantidos++;
-    } else {
-      if (JSON.stringify(existente) !== JSON.stringify(s)) atualizados++;
-      porMes.set(s.mes, s);
-    }
+  // O que veio da planilha, não foi mexido no app e não está mais no arquivo.
+  const noArquivo = new Set(imp);
+  const sumiramDoArquivo = atual.lancamentos
+    .filter((l) => l.origem && !noArquivo.has(l.origem) && !editadoNoApp(l))
+    .map((l) => porId.get(l.id)!);
+  // Correção provável: linha nova com a mesma data e o mesmo Fluxo de uma que sumiu.
+  const livres = [...sumiramDoArquivo];
+  const possiveisCorrecoes: ResumoMescla['possiveisCorrecoes'] = [];
+  for (const n of entram) {
+    const i = livres.findIndex((a) => a.data === n.data && chaveDe(a.fluxo) === chaveDe(n.fluxo));
+    if (i < 0) continue;
+    possiveisCorrecoes.push({ antigo: livres[i]!, novo: porId.get(n.id)! });
+    livres.splice(i, 1);
   }
-  const patrimonio = [...porMes.values()].sort((a, b) => a.mes.localeCompare(b.mes));
+
+  const pat = mesclarPatrimonio(atual, arquivo.patrimonio);
+
+  // Contas: o cabeçalho do arquivo manda (inclusive nomes e ordem). Uma conta
+  // do app que não está mais no arquivo (ex.: renomeada no Excel) só fica se
+  // ainda tiver saldo em algum mês (ex.: num mês editado no app).
+  let contas = atual.contas;
+  let contasRemovidas: string[] = [];
+  if (arquivo.contas.length) {
+    const chavesArquivo = new Set(arquivo.contas.map((c) => c.chave));
+    const temSaldo = (chave: Chave) => pat.patrimonio.some((s) => s.saldosCentavos[chave] !== null && s.saldosCentavos[chave] !== undefined);
+    const fora = atual.contas.filter((c) => !chavesArquivo.has(c.chave));
+    contasRemovidas = fora.filter((c) => !temSaldo(c.chave)).map((c) => c.nome);
+    contas = [...arquivo.contas, ...fora.filter((c) => temSaldo(c.chave))].map((c, i) => ({ ...c, ordem: i }));
+  }
 
   return {
     dados: {
@@ -176,21 +288,111 @@ export function mesclarImportacao(
       categorias,
       lancamentos,
       contas,
-      patrimonio,
-      orcamento: novo.orcamento ?? atual.orcamento,
-      resumo: novo.resumo,
+      patrimonio: pat.patrimonio,
+      orcamento: arquivo.orcamento ?? atual.orcamento,
+      resumo: arquivo.resumo,
       alteradoEm: agora,
     },
     mescla: {
+      ...vazio,
       primeiraImportacao: false,
       lancamentosNovos: entram.length,
       lancamentosJaNoApp: jaExistiam,
       lancamentosIgnorados: foramIgnorados,
+      sumiramDoArquivo,
+      possiveisCorrecoes,
       categoriasNovas: categoriasNovas.map((c) => c.nome),
-      mesesPatrimonioNovos: novos,
-      mesesPatrimonioAtualizados: atualizados,
-      mesesPatrimonioMantidos: mantidos,
+      categoriasAlteradas,
+      contasRemovidas,
+      mesesPatrimonioNovos: pat.novos,
+      mesesPatrimonioAtualizados: pat.atualizados,
+      mesesPatrimonioMantidos: pat.mantidos,
+      mesesPatrimonioIgnorados: pat.ignorados,
     },
+  };
+}
+
+/**
+ * Mescla com a cópia completa de um backup, pelos IDS:
+ * - lançamento cujo id (ou origem na planilha) já está no app: fica o do app;
+ * - lançamento da planilha que você apagou no app: continua de fora;
+ * - o resto entra. Os "ignorados" dos dois lados são somados.
+ * Categorias e contas novas entram; patrimônio segue a regra de sempre.
+ */
+function mesclarBackup(atual: DadosApp, copia: DadosApp, agora: string): { dados: DadosApp; mescla: ResumoMescla } {
+  const b = migrar(semCamposDeArquivo(copia) as DadosApp);
+  const ids = new Set(atual.lancamentos.map((l) => l.id));
+  const origens = new Set(atual.lancamentos.map((l) => l.origem).filter((o): o is string => !!o));
+  const apagadosNoApp = new Set(atual.ignorados);
+  let jaExistiam = 0;
+  let foramIgnorados = 0;
+  const entram: Lancamento[] = [];
+  for (const l of b.lancamentos) {
+    if (ids.has(l.id) || (l.origem && origens.has(l.origem))) jaExistiam++;
+    else if (l.origem && apagadosNoApp.has(l.origem)) foramIgnorados++;
+    else entram.push(l);
+  }
+
+  const chavesCat = new Set(atual.categorias.map((c) => c.chave));
+  const categoriasNovas = b.categorias.filter((c) => !chavesCat.has(c.chave));
+  const categorias = [...atual.categorias, ...categoriasNovas];
+  const chavesConta = new Set(atual.contas.map((c) => c.chave));
+  const contas = [...atual.contas, ...b.contas.filter((c) => !chavesConta.has(c.chave))].map((c, i) => ({ ...c, ordem: i }));
+  const pat = mesclarPatrimonio(atual, b.patrimonio);
+
+  return {
+    dados: {
+      ...atual,
+      categorias,
+      lancamentos: ordenar(reclassificar([...atual.lancamentos, ...entram], categorias)),
+      contas,
+      patrimonio: pat.patrimonio,
+      orcamento: b.orcamento ?? atual.orcamento,
+      ignorados: [...new Set([...atual.ignorados, ...b.ignorados])],
+      resumo: b.resumo,
+      alteradoEm: agora,
+    },
+    mescla: {
+      primeiraImportacao: false,
+      mescladoPorId: true,
+      lancamentosNovos: entram.length,
+      lancamentosJaNoApp: jaExistiam,
+      lancamentosIgnorados: foramIgnorados,
+      sumiramDoArquivo: [],
+      possiveisCorrecoes: [],
+      categoriasNovas: categoriasNovas.map((c) => c.nome),
+      categoriasAlteradas: [],
+      contasRemovidas: [],
+      mesesPatrimonioNovos: pat.novos,
+      mesesPatrimonioAtualizados: pat.atualizados,
+      mesesPatrimonioMantidos: pat.mantidos,
+      mesesPatrimonioIgnorados: pat.ignorados,
+    },
+  };
+}
+
+/**
+ * RESTAURAR um backup: os dados do app passam a ser exatamente os da cópia
+ * guardada no arquivo (substitui tudo). Só a data da última alteração muda.
+ */
+export function restaurarBackup(backupApp: DadosApp, agora: string): DadosApp {
+  return { ...migrar(semCamposDeArquivo(backupApp) as DadosApp), alteradoEm: agora };
+}
+
+/**
+ * Remove vários lançamentos de uma vez (ex.: os que sumiram do arquivo).
+ * Os que vieram da planilha vão para os ignorados: a reimportação não os traz de volta.
+ */
+export function removerLancamentos(dados: DadosApp, ids: readonly string[], agora: string): DadosApp {
+  const alvo = new Set(ids);
+  const removidos = dados.lancamentos.filter((l) => alvo.has(l.id));
+  if (!removidos.length) return dados;
+  const origens = removidos.map((l) => l.origem).filter((o): o is string => !!o);
+  return {
+    ...dados,
+    lancamentos: dados.lancamentos.filter((l) => !alvo.has(l.id)),
+    ignorados: [...new Set([...dados.ignorados, ...origens])],
+    alteradoEm: agora,
   };
 }
 
@@ -227,12 +429,14 @@ export function salvarLancamento(
   id?: string,
   novoId: () => string = () => `A-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
 ): DadosApp {
-  const erros = validarLancamento(d, dados.categorias);
+  // Centavos são inteiros: arredonda antes de validar (NaN/Infinity são recusados).
+  const valorCentavos = Number.isFinite(d.valorCentavos) ? Math.round(d.valorCentavos) : Number.NaN;
+  const erros = validarLancamento({ ...d, valorCentavos }, dados.categorias);
   if (erros.length) throw new Error(erros.join(' '));
   const campos = {
     data: d.data,
     mes: mesDe(d.data),
-    valorCentavos: Math.round(d.valorCentavos),
+    valorCentavos,
     fluxo: dados.categorias.find((c) => c.chave === chaveDe(d.fluxo))!.nome,
     observacao: textoLimpo(d.observacao),
   };
@@ -317,8 +521,14 @@ export function salvarPatrimonio(
   agora: string,
 ): DadosApp {
   if (!/^\d{4}-\d{2}$/.test(mes)) throw new Error('Mês inválido.');
-  if (cotacaoUsd !== null && !(cotacaoUsd > 0)) throw new Error('A cotação do dólar deve ser maior que zero.');
-  const saldos = Object.fromEntries(dados.contas.map((c) => [c.chave, saldosCentavos[c.chave] ?? null]));
+  if (cotacaoUsd !== null && !(Number.isFinite(cotacaoUsd) && cotacaoUsd > 0)) throw new Error('A cotação do dólar deve ser maior que zero.');
+  const saldos: Record<Chave, number | null> = {};
+  for (const c of dados.contas) {
+    const v = saldosCentavos[c.chave];
+    if (v === null || v === undefined) { saldos[c.chave] = null; continue; }
+    if (!Number.isFinite(v)) throw new Error(`Saldo inválido em "${c.nome}".`);
+    saldos[c.chave] = Math.round(v); // centavos são inteiros
+  }
   const existente = dados.patrimonio.find((s) => s.mes === mes);
   const snap: SnapshotPatrimonio = {
     linha: existente?.linha ?? 0,
@@ -329,12 +539,19 @@ export function salvarPatrimonio(
     editadoNoApp: true,
   };
   const patrimonio = [...dados.patrimonio.filter((s) => s.mes !== mes), snap].sort((a, b) => a.mes.localeCompare(b.mes));
-  return { ...dados, patrimonio, alteradoEm: agora };
+  // Salvar de novo um mês apagado tira a "lápide" dele.
+  const resto = (dados.mesesIgnorados ?? []).filter((m) => m !== mes);
+  const { mesesIgnorados: _m, ...semLapides } = dados;
+  return { ...semLapides, ...(resto.length ? { mesesIgnorados: resto } : {}), patrimonio, alteradoEm: agora };
 }
 
-/** Remove um mês do patrimônio. */
+/**
+ * Remove um mês do patrimônio. O mês ganha uma "lápide" (mesesIgnorados):
+ * reimportar a planilha não o traz de volta.
+ */
 export function apagarPatrimonio(dados: DadosApp, mes: string, agora: string): DadosApp {
-  return { ...dados, patrimonio: dados.patrimonio.filter((s) => s.mes !== mes), alteradoEm: agora };
+  const mesesIgnorados = [...new Set([...(dados.mesesIgnorados ?? []), mes])].sort();
+  return { ...dados, patrimonio: dados.patrimonio.filter((s) => s.mes !== mes), mesesIgnorados, alteradoEm: agora };
 }
 
 /**

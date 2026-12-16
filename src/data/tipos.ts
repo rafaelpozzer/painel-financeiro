@@ -115,6 +115,28 @@ export interface DadosImportados {
   patrimonio: SnapshotPatrimonio[];
   orcamento: Orcamento | null;
   resumo: ResumoImportacao;
+  /**
+   * Só quando o arquivo é um BACKUP exportado pelo app (.xlsx com a aba oculta
+   * "_painel"): a cópia COMPLETA dos dados do app no momento do backup, para
+   * restaurar exatamente (ids, edições, ignorados, metas). Veja backupEmbutido.ts.
+   * Nunca é guardado dentro de DadosApp.
+   */
+  backup?: BackupEmbutido;
+  /**
+   * true quando o arquivo tinha a cópia do app, mas as abas visíveis foram
+   * alteradas no Excel depois do backup. A cópia é descartada (seria velha) e
+   * o arquivo é tratado como uma planilha comum.
+   */
+  backupDesatualizado?: boolean;
+}
+
+/** A cópia completa dos dados do app guardada dentro do backup .xlsx. */
+export interface BackupEmbutido {
+  app: DadosApp;
+  /** Metas do orçamento editadas no app (preferências), se houver. */
+  edicaoOrcamento?: unknown;
+  /** Quando o backup foi gerado (ISO com hora). */
+  exportadoEm: string;
 }
 
 /**
@@ -129,6 +151,11 @@ export interface DadosApp extends DadosImportados {
   ultimoBackup: string | null;
   /** Última alteração feita no app (lançamento, patrimônio, categoria, importação). */
   alteradoEm: string | null;
+  /**
+   * Meses do patrimônio ("AAAA-MM") apagados no app: a reimportação da
+   * planilha não os traz de volta. Salvar o mês de novo tira o mês daqui.
+   */
+  mesesIgnorados?: string[];
 }
 
 /** Matriz de células: linhas × colunas, como vem do SheetJS (header: 1). */

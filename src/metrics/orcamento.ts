@@ -11,7 +11,12 @@
 // - No mês atual, projeta o fim do mês: gasto até hoje + o que você costuma
 //   gastar do dia seguinte até o fim do mês (média dos últimos 6 meses com
 //   lançamentos). Assim o aluguel pago no dia 5 não é "contado duas vezes".
-//   Sem histórico, usa o ritmo até hoje (regra de três).
+//   Os meses têm tamanhos diferentes, então "depois de hoje" é medido pela
+//   FRAÇÃO do mês: em 14/fev (50% do mês) contam os gastos feitos depois da
+//   metade de cada mês anterior. No último dia do mês a projeção = realizado.
+//   Sem histórico, usa o ritmo até hoje (regra de três), mas só a partir do
+//   dia 7: antes disso há poucos dias para estimar um ritmo, e a projeção
+//   fica igual ao realizado (sem prever estouro).
 // =============================================================================
 
 import { diasNoMes, mesDe } from '../data/datas';
@@ -81,23 +86,38 @@ export interface ExecucaoOrcamento {
   total: { planejado: number; realizado: number; restante: number; usado: number | null; projecao: number | null; status: StatusOrcamento };
   /** Fração do mês já passada (1 para meses fechados). */
   fracaoDoMes: number;
+  /**
+   * Como a projeção foi feita (só no mês atual; null nos outros):
+   * - 'historico': gasto até hoje + o típico do resto do mês nos meses anteriores;
+   * - 'ritmo': sem histórico, regra de três pelo ritmo até hoje;
+   * - 'realizado': sem histórico e antes do dia 7 — projeção = o já gasto.
+   */
+  metodoProjecao: MetodoProjecao | null;
 }
+
+export type MetodoProjecao = 'historico' | 'ritmo' | 'realizado';
 
 /** A partir de 80% do planejado fica "atenção"; acima de 100%, "estourado". */
 export const LIMITE_ATENCAO = 0.8;
 export const MESES_HISTORICO_PROJECAO = 6;
+/** Sem histórico, só projeta pelo ritmo a partir deste dia do mês. */
+export const DIA_MINIMO_RITMO = 7;
 
 /**
  * Média, por tipo de fluxo, do que foi gasto DEPOIS do dia `dia` nos últimos
  * meses com lançamentos antes de `mes`. null = sem histórico.
+ * "Depois do dia" é comparado pela fração do mês (dia ÷ dias do mês), para
+ * meses de tamanhos diferentes: o dia 28 de fevereiro (fim do mês) equivale
+ * ao dia 31 de janeiro, e não ao dia 28 de janeiro.
  */
 export function gastoTipicoAposODia(base: Base, mes: string, dia: number): Map<Chave, number> | null {
   const meses = mesesComDados(base).filter((m) => m < mes).slice(-MESES_HISTORICO_PROJECAO);
   if (meses.length === 0) return null;
   const doHistorico = new Set(meses);
+  const fracaoHoje = dia / diasNoMes(mes);
   const soma = new Map<Chave, number>();
   for (const l of base.lancamentos) {
-    if (!doHistorico.has(l.mes) || Number(l.data.slice(8, 10)) <= dia) continue;
+    if (!doHistorico.has(l.mes) || Number(l.data.slice(8, 10)) / diasNoMes(l.mes) <= fracaoHoje) continue;
     soma.set(l.tipoChave, (soma.get(l.tipoChave) ?? 0) + l.valorCentavos);
   }
   return new Map([...soma].map(([k, v]) => [k, Math.round(v / meses.length)]));
@@ -120,9 +140,18 @@ export function execucaoOrcamento(base: Base, orc: Orcamento, mes: string, hoje:
   const dias = diasNoMes(mes);
   const fracaoDoMes = ehMesAtual ? Number(hoje.slice(8, 10)) / dias : mes < mesDe(hoje) ? 1 : 0;
   const tipico = ehMesAtual ? gastoTipicoAposODia(base, mes, Number(hoje.slice(8, 10))) : null;
+  const metodoProjecao: MetodoProjecao | null = !ehMesAtual
+    ? null
+    : tipico
+      ? 'historico'
+      : Number(hoje.slice(8, 10)) >= DIA_MINIMO_RITMO
+        ? 'ritmo'
+        : 'realizado';
   const projetar = (tipo: Chave, v: number): number | null => {
     if (!ehMesAtual || fracaoDoMes <= 0) return null;
-    return tipico ? v + (tipico.get(tipo) ?? 0) : Math.round(v / fracaoDoMes);
+    if (metodoProjecao === 'historico') return v + (tipico!.get(tipo) ?? 0);
+    if (metodoProjecao === 'ritmo') return Math.round(v / fracaoDoMes);
+    return v; // 'realizado': cedo demais para estimar um ritmo
   };
 
   const itens: ItemOrcamento[] = Object.entries(orc.percentuais).map(([tipoChave, percentual]) => {
@@ -160,5 +189,6 @@ export function execucaoOrcamento(base: Base, orc: Orcamento, mes: string, hoje:
       status: status(realizado, planejado),
     },
     fracaoDoMes,
+    metodoProjecao,
   };
 }

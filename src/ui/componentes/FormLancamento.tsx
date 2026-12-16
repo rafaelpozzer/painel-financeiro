@@ -2,11 +2,11 @@
 // Entrada da planilha: Data, Valor, Fluxo (categoria) e Observação.
 // Tipo de fluxo e Classificação vêm da categoria, como no Excel.
 // As contas e a gravação ficam em src/data/edicao.ts (via AppEstado).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { categoriasFrequentes, tiposDeFluxo, validarLancamento } from '../../data/edicao';
 import type { Lancamento } from '../../data/tipos';
 import { useApp } from '../estado/AppEstado';
-import { hojeIso, lerReaisDigitados } from '../formato';
+import { hojeIso, lerReaisDigitados, moeda } from '../formato';
 import { Botao, Chip } from './base';
 import { BottomSheet } from './BottomSheet';
 
@@ -35,6 +35,7 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
   const [salvando, setSalvando] = useState(false);
   const [confirmarApagar, setConfirmarApagar] = useState(false);
   const [aviso, setAviso] = useState('');
+  const campoValor = useRef<HTMLInputElement>(null);
 
   const categorias = dados?.categorias ?? [];
   const tipos = useMemo(() => tiposDeFluxo(categorias), [categorias]);
@@ -53,7 +54,12 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
     setErros([]);
     setConfirmarApagar(false);
     setAviso('');
+    // Lançamento novo: o cursor já vai para o valor (abre o teclado).
+    if (!editando) setTimeout(() => campoValor.current?.focus(), 50);
   }, [aberto, editando]);
+
+  // Mostra embaixo do campo como o valor foi entendido ("1.500" = R$ 1.500,00).
+  const valorLido = lerReaisDigitados(valor);
 
   const criando = fluxo === NOVA;
   const categoriaEscolhida = categorias.find((c) => c.nome === fluxo);
@@ -87,6 +93,7 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
         setFluxo(criando ? nomeFluxo : '');
         setObservacao('');
         setAviso('Lançamento salvo. Pode lançar o próximo.');
+        campoValor.current?.focus();
       } else {
         aoFechar();
       }
@@ -122,14 +129,20 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
         </div>
       }
     >
-      <div className="space-y-4 text-sm">
+      {/* <form>: o Enter/OK do teclado do celular salva. */}
+      <form id="form-lancamento" noValidate className="space-y-4 text-sm" onSubmit={(e) => { e.preventDefault(); if (!salvando) void salvar(false); }}>
         {aviso && <p className="rounded-xl bg-emerald-50 p-3 text-emerald-800" role="status">{aviso}</p>}
 
         <div>
           <label htmlFor="lanc-valor" className="mb-1 block font-medium text-slate-600">Valor (R$)</label>
-          <input id="lanc-valor" inputMode="decimal" autoComplete="off" placeholder="0,00"
+          <input ref={campoValor} id="lanc-valor" inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder="0,00"
             className={`${campo} numeros text-2xl font-semibold`} value={valor}
             onChange={(e) => { setValor(e.target.value); setAviso(''); }} />
+          {valor.trim() !== '' && (
+            <p className={`mt-1 numeros text-xs ${valorLido === undefined ? 'text-gasto' : 'text-slate-500'}`} aria-live="polite">
+              {valorLido === undefined ? 'Valor não reconhecido (ex.: 1.500,00 ou 45,90)' : `= ${moeda(Math.abs(valorLido))}`}
+            </p>
+          )}
           <label className="mt-2 flex items-center gap-2 text-slate-600">
             <input type="checkbox" className="size-5" checked={estorno} onChange={(e) => setEstorno(e.target.checked)} />
             Estorno/ajuste (entra negativo e reduz o total da categoria)
@@ -189,7 +202,7 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
 
         <div>
           <label htmlFor="lanc-obs" className="mb-1 block font-medium text-slate-600">Observação (opcional)</label>
-          <input id="lanc-obs" className={campo} placeholder="ex.: mercado do mês" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+          <input id="lanc-obs" enterKeyHint="done" className={campo} placeholder="ex.: mercado do mês" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         </div>
 
         {erros.length > 0 && (
@@ -215,7 +228,9 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
             )}
           </div>
         )}
-      </div>
+        {/* Botão invisível: sem ele o Enter do teclado não envia um formulário com vários campos. */}
+        <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
+      </form>
     </BottomSheet>
   );
 }

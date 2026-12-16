@@ -5,6 +5,11 @@
 // Um período é um intervalo de DATAS (inclusive), não só de meses. Assim o
 // mês corrente, ainda incompleto, é comparado com os MESMOS DIAS do período
 // de comparação (ex.: 01–16/dez × 01–16/nov), como decidido na Fase 0.
+//
+// Seleção livre de meses: o período pode ser um CONJUNTO de meses que não
+// são vizinhos (ex.: jan/25, mar/25 e dez/26). Nesse caso `meses` lista os
+// meses escolhidos e inicio/fim são só os limites. Use sempre
+// dentroDoPeriodo() e mesesDoPeriodo(), que respeitam essa lista.
 // =============================================================================
 
 import { diasNoMes, isoDe, mesDe, somarMeses } from '../data/datas';
@@ -12,6 +17,8 @@ import { diasNoMes, isoDe, mesDe, somarMeses } from '../data/datas';
 export interface Periodo {
   inicio: string; // "AAAA-MM-DD"
   fim: string;    // "AAAA-MM-DD" (inclusive)
+  /** Só quando os meses escolhidos NÃO são vizinhos: a lista deles, em ordem. */
+  meses?: readonly string[];
 }
 
 export type AtalhoPeriodo =
@@ -22,7 +29,9 @@ export type AtalhoPeriodo =
   | 'ultimos-12'
   | 'este-ano'
   | 'ano-passado'
-  | 'personalizado';
+  | 'tudo'
+  | 'selecao'
+  | 'personalizado'; // antigo ("de mês X a mês Y"): continua aceito
 
 export type ModoComparacao = 'anterior' | 'ano-passado' | 'nenhuma';
 
@@ -34,6 +43,8 @@ export const NOMES_ATALHOS: Record<AtalhoPeriodo, string> = {
   'ultimos-12': 'Últimos 12 meses',
   'este-ano': 'Este ano',
   'ano-passado': 'Ano passado',
+  tudo: 'Tudo (visão geral)',
+  selecao: 'Meses escolhidos',
   personalizado: 'Personalizado',
 };
 
@@ -52,11 +63,13 @@ export function periodoDeMeses(mesInicio: string, mesFim: string): Periodo {
  *
  * @param hoje data de hoje "AAAA-MM-DD"
  * @param personalizado meses escolhidos quando atalho = "personalizado"
+ * @param extras primeiro mês com dados (para "tudo") e meses marcados (para "selecao")
  */
 export function periodoDoAtalho(
   atalho: AtalhoPeriodo,
   hoje: string,
   personalizado?: { mesInicio: string; mesFim: string },
+  extras: { primeiroMes?: string; mesesEscolhidos?: readonly string[] } = {},
 ): Periodo {
   const mesAtual = mesDe(hoje);
   const ano = Number(hoje.slice(0, 4));
@@ -75,6 +88,14 @@ export function periodoDoAtalho(
       return { inicio: isoDe(ano, 1, 1), fim: hoje };
     case 'ano-passado':
       return { inicio: isoDe(ano - 1, 1, 1), fim: isoDe(ano - 1, 12, 31) };
+    case 'tudo': {
+      const primeiro = extras.primeiroMes && extras.primeiroMes < mesAtual ? extras.primeiroMes : mesAtual;
+      return { inicio: primeiroDia(primeiro), fim: hoje };
+    }
+    case 'selecao': {
+      if (!extras.mesesEscolhidos?.length) throw new Error('Nenhum mês escolhido.');
+      return periodoDeSelecao(extras.mesesEscolhidos, hoje);
+    }
     case 'personalizado': {
       if (!personalizado) throw new Error('Período personalizado sem meses.');
       const [a, b] = [personalizado.mesInicio, personalizado.mesFim].sort();
@@ -82,6 +103,22 @@ export function periodoDoAtalho(
       return p.fim > hoje && p.inicio <= hoje ? { ...p, fim: hoje } : p;
     }
   }
+}
+
+/**
+ * Período a partir de meses marcados um a um. Meses vizinhos viram um
+ * intervalo normal; senão, o período guarda a lista em `meses`.
+ * O mês atual termina HOJE; meses futuros são ignorados.
+ */
+export function periodoDeSelecao(meses: readonly string[], hoje: string): Periodo {
+  const mesAtual = mesDe(hoje);
+  const lista = [...new Set(meses)].filter((m) => /^\d{4}-\d{2}$/.test(m) && m <= mesAtual).sort();
+  if (lista.length === 0) throw new Error('Nenhum mês escolhido.');
+  const primeiro = lista[0]!;
+  const ultimo = lista[lista.length - 1]!;
+  const fim = ultimo === mesAtual ? hoje : ultimoDia(ultimo);
+  const vizinhos = lista.every((m, i) => i === 0 || somarMeses(lista[i - 1]!, 1) === m);
+  return vizinhos ? { inicio: primeiroDia(primeiro), fim } : { inicio: primeiroDia(primeiro), fim, meses: lista };
 }
 
 /** Desloca uma data em n meses, mantendo o dia (limitado ao fim do mês). */
@@ -114,17 +151,22 @@ export function periodoDeComparacao(p: Periodo, modo: ModoComparacao): Periodo |
   if (modo === 'nenhuma') return null;
   const n = modo === 'anterior' ? quantidadeDeMeses(p) : 12;
   const fim = ehFimDeMes(p.fim) ? ultimoDia(somarMeses(mesDe(p.fim), -n)) : deslocarData(p.fim, -n);
-  return { inicio: deslocarData(p.inicio, -n), fim };
+  const comparacao: Periodo = { inicio: deslocarData(p.inicio, -n), fim };
+  // Seleção livre: cada mês escolhido é comparado com o mesmo mês deslocado.
+  if (p.meses) comparacao.meses = p.meses.map((m) => somarMeses(m, -n));
+  return comparacao;
 }
 
 /** Lista dos meses ("AAAA-MM") que o período toca, em ordem. */
 export function mesesDoPeriodo(p: Periodo): string[] {
+  if (p.meses) return [...p.meses];
   const n = quantidadeDeMeses(p);
   return Array.from({ length: n }, (_, i) => somarMeses(mesDe(p.inicio), i));
 }
 
 export function dentroDoPeriodo(data: string, p: Periodo): boolean {
-  return data >= p.inicio && data <= p.fim;
+  if (data < p.inicio || data > p.fim) return false;
+  return !p.meses || p.meses.includes(data.slice(0, 7));
 }
 
 /** true se o período termina antes do fim do seu último mês (mês em andamento). */
@@ -151,6 +193,10 @@ export function rotuloMesLongo(mes: string): string {
 /** Descrição curta do período: "mar/26", "jan/26 – mar/26" ou "01/12 a 16/12/26". */
 export function descreverPeriodo(p: Periodo): string {
   const [mi, mf] = [mesDe(p.inicio), mesDe(p.fim)];
+  if (p.meses) {
+    if (p.meses.length <= 3) return p.meses.map(rotuloMesCurto).join(', ');
+    return `${p.meses.length} meses entre ${rotuloMesCurto(mi)} e ${rotuloMesCurto(mf)}`;
+  }
   if (mi === mf && p.inicio.endsWith('-01') && !periodoParcial(p)) return rotuloMesCurto(mi);
   if (mi === mf) {
     const d = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;

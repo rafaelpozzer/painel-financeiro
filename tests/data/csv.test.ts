@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dataBr, gerarCsv } from '../../src/data/csv';
+import { dataBr, gerarCsv, protegerTexto } from '../../src/data/csv';
 import { basePequena } from '../metrics/auxiliar';
 
 describe('CSV', () => {
@@ -19,5 +19,22 @@ describe('CSV', () => {
 
   it('formata datas', () => {
     expect(dataBr('2026-01-05')).toBe('05/01/2026');
+  });
+
+  it('protege contra injeção de fórmula (texto que começa com = + - @ tab ou retorno)', () => {
+    for (const t of ['=1+1', '+5', '-cmd', '@SUM(A1)', '\tx', '\rx']) expect(protegerTexto(t)).toBe(`'${t}`);
+    expect(protegerTexto('normal')).toBe('normal');
+    const base = basePequena([['2026-03-14', 10, 'Supermercado', '=HYPERLINK("http://x")']]);
+    const linha = gerarCsv(base.lancamentos, base.categorias).trim().split('\r\n')[1]!;
+    expect(linha).toContain(`;"'=HYPERLINK(""http://x"")";`);
+    expect(linha).toContain(';10,00;'); // números negativos/positivos não são alterados
+  });
+
+  it('lançamento criado no app sai com "Linha na planilha" vazia (não 0)', () => {
+    const base = basePequena([['2026-03-14', -5, 'Supermercado']]);
+    const doApp = base.lancamentos.map((l) => ({ ...l, linha: 0, id: 'A-1' }));
+    const linha = gerarCsv(doApp, base.categorias).trim().split('\r\n')[1]!;
+    expect(linha.endsWith(';')).toBe(true);
+    expect(linha).toContain(';-5,00;');
   });
 });

@@ -16,7 +16,7 @@
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "isolatedModules": true,
-    "types": ["node", "vitest/globals", "vite/client"]
+    "types": ["node", "vitest/globals", "vite/client", "vite-plugin-pwa/vanillajs"]
   },
   "include": ["src", "scripts", "tests"]
 }

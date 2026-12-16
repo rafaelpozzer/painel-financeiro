@@ -61,3 +61,39 @@ export function apagarTudo(): Promise<void> {
     req.onblocked = () => resolve(); // fecha quando as abas abertas liberarem
   });
 }
+
+// ---------------------------------------------------------------------------
+// Cópia anterior (para "desfazer importação")
+// ---------------------------------------------------------------------------
+
+const CHAVE_ANTERIOR = 'dados-anterior';
+
+/** Guarda os dados de ANTES de uma importação/restauração (uma cópia só). */
+export const salvarCopiaAnterior = (dados: DadosApp) => gravarValor(CHAVE_ANTERIOR, dados);
+/** Lê a cópia de antes da última importação (undefined se não houver). */
+export const lerCopiaAnterior = () => lerValor<DadosApp>(CHAVE_ANTERIOR);
+/** Descarta a cópia anterior (depois de desfazer, ou quando não for mais útil). */
+export const apagarCopiaAnterior = () => operar<undefined>('readwrite', (d) => d.delete(CHAVE_ANTERIOR)).then(() => undefined);
+
+// ---------------------------------------------------------------------------
+// Fila de gravações
+// ---------------------------------------------------------------------------
+
+/** Última tarefa da fila (as novas esperam por ela). */
+let fila: Promise<unknown> = Promise.resolve();
+
+/**
+ * Põe uma tarefa (normalmente uma gravação) na fila: ela só começa quando a
+ * anterior termina, mesmo que a anterior tenha dado erro. Assim duas
+ * gravações nunca se misturam (ex.: salvar um lançamento enquanto uma
+ * importação ainda está gravando). Devolve o resultado da própria tarefa.
+ *
+ * Atenção: não chame enfileirar() DENTRO de uma tarefa da fila (ela esperaria
+ * por si mesma e nunca terminaria).
+ */
+export function enfileirar<T>(tarefa: () => Promise<T>): Promise<T> {
+  const resultado = fila.then(() => tarefa());
+  // A fila segue mesmo se esta tarefa falhar; o erro vai para quem chamou.
+  fila = resultado.catch(() => undefined);
+  return resultado;
+}

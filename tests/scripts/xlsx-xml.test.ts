@@ -5,9 +5,11 @@ import {
   AbaXml,
   abrirXlsx,
   caminhoDaAba,
+  escaparXml,
   indiceColuna,
   lerXml,
   limparMetadados,
+  textoParaCelula,
 } from '../../src/data/xlsx-xml';
 
 const ABA = (linhas: string) =>
@@ -85,5 +87,24 @@ describe('modelo e metadados', () => {
   it('converte letras de coluna', () => {
     expect(indiceColuna('A')).toBe(1);
     expect(indiceColuna('AA')).toBe(27);
+  });
+});
+
+describe('texto seguro para XML', () => {
+  it('remove caracteres proibidos no XML e surrogates soltos', () => {
+    const sujo = 'a\u0000b\u0008c\u000Bd\u000Ce\u001Ff\uFFFEg\uFFFFh\uD800i\uDC00j';
+    expect(escaparXml(sujo)).toBe('abcdefghij');
+    // tab, quebra de linha, retorno e emoji (par completo) ficam
+    expect(escaparXml('x\ty\nz\r😀 & <')).toBe('x\ty\nz\r😀 &amp; &lt;');
+  });
+
+  it('corta o texto da célula em 32.767 caracteres sem partir emoji', () => {
+    expect(textoParaCelula('a'.repeat(40000))).toHaveLength(32767);
+    const comEmoji = 'a'.repeat(32766) + '😀';
+    expect(textoParaCelula(comEmoji)).toBe('a'.repeat(32766));
+    const aba = new AbaXml(ABA(''));
+    aba.definir('A1', { texto: 'b'.repeat(33000) + '\u0001' });
+    expect(aba.toString()).toContain('b'.repeat(32767) + '</t>');
+    expect(aba.toString()).not.toContain('b'.repeat(32768));
   });
 });

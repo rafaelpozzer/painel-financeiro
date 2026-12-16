@@ -8,10 +8,20 @@
 //   intervalo (decisão da Fase 0). Aportes são só dinheiro mudando de conta
 //   dentro do patrimônio, por isso não são descontados de novo.
 // - Meses de reserva = Riqueza atual ÷ gasto médio mensal.
+// - Rendimento estimado = null ("sem dado") quando o intervalo entre dois
+//   saldos tem um mês SEM NENHUM LANÇAMENTO: sem os lançamentos daquele mês
+//   não sabemos a poupança, e a variação inteira apareceria como
+//   "rendimento". Os resumos somam só os intervalos com dado e avisam
+//   (rendimentoIncompleto).
+// - Dólar sem cotação: a importação (src/data/normalizar.ts) já deixa a
+//   riqueza do mês como null quando as contas em R$ estão vazias. Se há
+//   saldo em R$ mas o saldo em dólar está sem cotação, a regra da planilha
+//   continua valendo (o dólar conta como zero), mas o mês é SINALIZADO
+//   (usdSemCotacao) para a tela avisar que a riqueza está subestimada.
 // =============================================================================
 
 import { mesDe, somarMeses } from '../data/datas';
-import type { Chave } from '../data/tipos';
+import type { Chave, SnapshotPatrimonio } from '../data/tipos';
 import { razao } from './comparacao';
 import { media } from './estatistica';
 import { mesesComDados, totaisPorMes, type Base } from './totais';
@@ -22,6 +32,14 @@ export interface PontoPatrimonio {
   /** Saldo de cada conta em R$ (dólar já convertido pela cotação da linha). */
   porConta: Record<Chave, number | null>;
   cotacao: number | null;
+  /** true se há saldo em dólar mas a cotação está vazia (dólar contou como zero). */
+  usdSemCotacao: boolean;
+}
+
+/** true se o snapshot tem saldo em dólar e não tem cotação. */
+function temUsdSemCotacao(base: Base, s: SnapshotPatrimonio): boolean {
+  if (s.cotacaoUsd !== null) return false;
+  return base.contas.some((c) => c.moeda === 'USD' && (s.saldosCentavos[c.chave] ?? 0) !== 0);
 }
 
 /** Série mensal da Riqueza, com cada conta convertida para R$. */
@@ -37,7 +55,7 @@ export function seriePatrimonio(base: Base): PontoPatrimonio[] {
             ? Math.round(v * (s.cotacaoUsd ?? 0))
             : v;
     }
-    return { mes: s.mes, riqueza: s.riquezaCentavos, porConta, cotacao: s.cotacaoUsd };
+    return { mes: s.mes, riqueza: s.riquezaCentavos, porConta, cotacao: s.cotacaoUsd, usdSemCotacao: temUsdSemCotacao(base, s) };
   });
 }
 
@@ -51,7 +69,12 @@ export interface EvolucaoPatrimonio {
   variacao: number;
   aportes: number;          // Σ classificação Investimentos no intervalo
   poupanca: number;         // Σ (Receita − Gastos) no intervalo
-  rendimentoEstimado: number;
+  /** Variação − poupança; null = "sem dado" (há mês sem lançamentos no intervalo). */
+  rendimentoEstimado: number | null;
+  /** Meses do intervalo sem nenhum lançamento (por isso o rendimento fica null). */
+  mesesSemLancamentos: string[];
+  /** true se um dos dois saldos tem dólar sem cotação (variação distorcida). */
+  usdSemCotacao: boolean;
 }
 
 /** Variação mês a mês, só entre meses com dado. */
@@ -69,6 +92,7 @@ export function evolucaoPatrimonio(base: Base): EvolucaoPatrimonio[] {
     const aportes = intervalo.reduce((s, m) => s + porMes.get(m)!.investido, 0);
     const poupanca = intervalo.reduce((s, m) => s + porMes.get(m)!.poupanca, 0);
     const variacao = atual.riquezaCentavos! - ant.riquezaCentavos!;
+    const mesesSemLancamentos = intervalo.filter((m) => porMes.get(m)!.quantidade === 0);
     resultado.push({
       mes: atual.mes,
       riqueza: atual.riquezaCentavos!,
@@ -77,7 +101,9 @@ export function evolucaoPatrimonio(base: Base): EvolucaoPatrimonio[] {
       variacao,
       aportes,
       poupanca,
-      rendimentoEstimado: variacao - poupanca,
+      rendimentoEstimado: mesesSemLancamentos.length > 0 ? null : variacao - poupanca,
+      mesesSemLancamentos,
+      usdSemCotacao: temUsdSemCotacao(base, ant) || temUsdSemCotacao(base, atual),
     });
   }
   return resultado;
@@ -114,9 +140,38 @@ export interface ResumoPatrimonio {
   inicio: { mes: string; riqueza: number };
   atual: { mes: string; riqueza: number };
   crescimento: number;
+  /** crescimento ÷ riqueza inicial; null se a riqueza inicial for ≤ 0. */
+  crescimentoPct: number | null;
   aportes: number;
   poupanca: number;
+  /** Σ dos rendimentos dos intervalos COM dado (os "sem dado" ficam de fora). */
   rendimentoEstimado: number;
+  /** true se algum intervalo ficou de fora do rendimento por falta de lançamentos. */
+  rendimentoIncompleto: boolean;
+}
+
+/** Crescimento em % sobre a riqueza inicial; null se a base for ≤ 0. */
+export function crescimentoPercentual(crescimento: number, riquezaInicial: number): number | null {
+  return riquezaInicial > 0 ? crescimento / riquezaInicial : null;
+}
+
+/** Monta o resumo a partir do ponto inicial, do atual e dos intervalos entre eles. */
+function montarResumo(
+  inicio: { mes: string; riqueza: number },
+  atual: { mes: string; riqueza: number },
+  ev: EvolucaoPatrimonio[],
+): ResumoPatrimonio {
+  const crescimento = atual.riqueza - inicio.riqueza;
+  return {
+    inicio,
+    atual,
+    crescimento,
+    crescimentoPct: crescimentoPercentual(crescimento, inicio.riqueza),
+    aportes: ev.reduce((s, e) => s + e.aportes, 0),
+    poupanca: ev.reduce((s, e) => s + e.poupanca, 0),
+    rendimentoEstimado: ev.reduce((s, e) => s + (e.rendimentoEstimado ?? 0), 0),
+    rendimentoIncompleto: ev.some((e) => e.rendimentoEstimado === null),
+  };
 }
 
 /** Resumo do intervalo entre o primeiro e o último mês com dado. */
@@ -125,14 +180,7 @@ export function resumoPatrimonio(base: Base): ResumoPatrimonio | null {
   const primeiro = base.patrimonio.find((s) => s.riquezaCentavos !== null);
   const atual = riquezaAtual(base);
   if (!primeiro || !atual || ev.length === 0) return null;
-  return {
-    inicio: { mes: primeiro.mes, riqueza: primeiro.riquezaCentavos! },
-    atual,
-    crescimento: atual.riqueza - primeiro.riquezaCentavos!,
-    aportes: ev.reduce((s, e) => s + e.aportes, 0),
-    poupanca: ev.reduce((s, e) => s + e.poupanca, 0),
-    rendimentoEstimado: ev.reduce((s, e) => s + e.rendimentoEstimado, 0),
-  };
+  return montarResumo({ mes: primeiro.mes, riqueza: primeiro.riquezaCentavos! }, atual, ev);
 }
 
 /**
@@ -147,14 +195,7 @@ export function resumoPatrimonioNoPeriodo(base: Base, mesInicio: string, mesFim:
   const inicio = antes ?? (primeiroDentro ? { mes: primeiroDentro.mes, riqueza: primeiroDentro.riquezaCentavos! } : null);
   if (!atual || !inicio || atual.mes < mesInicio) return null;
   const ev = evolucaoPatrimonio(base).filter((e) => e.mes > inicio.mes && e.mes <= atual.mes);
-  return {
-    inicio,
-    atual,
-    crescimento: atual.riqueza - inicio.riqueza,
-    aportes: ev.reduce((s, e) => s + e.aportes, 0),
-    poupanca: ev.reduce((s, e) => s + e.poupanca, 0),
-    rendimentoEstimado: ev.reduce((s, e) => s + e.rendimentoEstimado, 0),
-  };
+  return montarResumo(inicio, atual, ev);
 }
 
 export interface FatiaConta {

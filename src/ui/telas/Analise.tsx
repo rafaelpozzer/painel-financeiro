@@ -74,7 +74,7 @@ export function TelaAnalise() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-500">
-        {insights.length} insights para {descreverPeriodo(periodo)}, do maior para o menor impacto em R$.
+        {insights.length} insights para {descreverPeriodo(periodo)}: primeiro os alertas, depois os pontos de atenção e as boas notícias; dentro de cada grupo, o maior impacto em R$ por mês.
       </p>
       {insights.map((i) => <CardInsight key={i.id} insight={i} />)}
       {falhas.length > 0 && (

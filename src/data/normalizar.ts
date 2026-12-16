@@ -24,11 +24,33 @@ import type {
   Orcamento,
   SnapshotPatrimonio,
 } from './tipos';
-import { lerCentavos, paraCentavos } from './valores';
+import { lerCentavos, lerNumeroTexto, paraCentavos } from './valores';
 
 /** Nome do grupo usado para lançamentos sem categoria cadastrada. */
 export const SEM_CATEGORIA = 'Sem categoria';
 export const CHAVE_SEM_CATEGORIA = chaveDe(SEM_CATEGORIA);
+
+/** Opções da leitura que dependem do arquivo inteiro. */
+export interface OpcoesLeitura {
+  /**
+   * O arquivo usa o "sistema de datas 1904" (comum em planilhas antigas do
+   * Mac): o número serial conta os dias a partir de 01/01/1904, e não de
+   * 1900. Para converter, somamos 1462 dias (a diferença entre os dois).
+   */
+  data1904?: boolean;
+}
+
+/** Diferença, em dias, entre o sistema de datas 1904 e o 1900 do Excel. */
+export const DIAS_1904 = 1462;
+
+/** Lê a data de uma célula, corrigindo o número serial do sistema 1904. */
+function lerDataCelula(valor: unknown, opcoes: OpcoesLeitura): string | null {
+  if (opcoes.data1904) {
+    if (typeof valor === 'number' && Number.isFinite(valor)) return lerData(valor + DIAS_1904);
+    if (typeof valor === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(valor)) return lerData(Number(valor) + DIAS_1904);
+  }
+  return lerData(valor);
+}
 
 // -----------------------------------------------------------------------------
 // Cabeçalhos
@@ -199,6 +221,7 @@ export function lerLancamentos(
   categorias: Categoria[],
   aba: string,
   avisos: Aviso[],
+  opcoes: OpcoesLeitura = {},
 ): ResultadoLancamentos {
   const cab = acharCabecalho(
     matriz,
@@ -241,7 +264,7 @@ export function lerLancamentos(
     }
 
     // 2) Data.
-    const data = lerData(dataBruta);
+    const data = lerDataCelula(dataBruta, opcoes);
     if (!data) {
       avisos.push({
         tipo: 'data_invalida',
@@ -420,7 +443,7 @@ export function calcularRiqueza(
   return somaBrl === 0 ? null : somaBrl + Math.round(usdCentavos * (cotacaoUsd ?? 0));
 }
 
-export function lerPatrimonio(matriz: Matriz, aba: string, avisos: Aviso[]): ResultadoPatrimonio {
+export function lerPatrimonio(matriz: Matriz, aba: string, avisos: Aviso[], opcoes: OpcoesLeitura = {}): ResultadoPatrimonio {
   const cab = acharCabecalho(matriz, { cotacao: ['Cotação US$', 'Cotação', 'Cotacao US$'], riqueza: ['Riqueza'] });
   if (!cab) {
     avisos.push({ tipo: 'patrimonio', aba, mensagem: 'Não achei o cabeçalho do Patrimônio ("Cotação US$" / "Riqueza").' });
@@ -467,7 +490,7 @@ export function lerPatrimonio(matriz: Matriz, aba: string, avisos: Aviso[]): Res
       avisos.push({ tipo: 'patrimonio', aba, linha: linhaPlanilha, mensagem: 'Linha com saldos, mas sem mês. Ignorada.' });
       continue;
     }
-    const data = lerData(mesBruto);
+    const data = lerDataCelula(mesBruto, opcoes);
     if (!data) {
       avisos.push({ tipo: 'patrimonio', aba, linha: linhaPlanilha, mensagem: `Mês inválido ("${textoLimpo(mesBruto)}"). Ignorado.` });
       continue;
@@ -490,9 +513,11 @@ export function lerPatrimonio(matriz: Matriz, aba: string, avisos: Aviso[]): Res
     });
 
     const cotBruta = celula(matriz, l, colCotacao);
-    const cot = typeof cotBruta === 'number' ? cotBruta : lerCentavos(cotBruta);
+    // Cotação em texto: ponto é sempre decimal ("5.123" = 5,123), sem arredondar.
     const cotacaoUsd =
-      typeof cotBruta === 'number' ? cotBruta : cot === null || Number.isNaN(cot) ? null : cot / 100;
+      typeof cotBruta === 'number'
+        ? Number.isFinite(cotBruta) ? cotBruta : null
+        : typeof cotBruta === 'string' ? lerNumeroTexto(cotBruta, true) ?? null : null;
 
     snapshots.push({
       linha: linhaPlanilha,

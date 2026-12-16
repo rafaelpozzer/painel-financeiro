@@ -1,5 +1,6 @@
 // Custo das assinaturas: categorias do tipo Lazer com "assinatura" no nome.
 // Média dos últimos 12 meses fechados (≥ 3) × 12 = custo por ano.
+// Impacto = custo médio por MÊS (para comparar com as outras regras).
 import { TIPOS, totaisPorMes } from '../../metrics/totais';
 import { periodoDeMeses } from '../../metrics/periodo';
 import { frase, mesesFechados, R } from '../apoio';
@@ -23,7 +24,7 @@ export const custoAssinaturas: Regra = (ctx) => {
     destaque: frase`${R(mediaMensal * 12)}/ano`,
     texto,
     severidade: ultimo > mediaMensal * 1.1 ? 'atencao' : 'info',
-    impacto: Math.round(mediaMensal * 12),
+    impacto: Math.round(mediaMensal), // custo por mês (o texto mostra o anual)
     filtro: { periodo: periodoDeMeses(meses[0]!, meses[meses.length - 1]!), categorias: cats.map((c) => c.chave) },
   };
 };

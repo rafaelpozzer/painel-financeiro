@@ -9,6 +9,7 @@ import {
   riquezaAtual,
   seriePatrimonio,
   composicaoPatrimonio,
+  crescimentoPercentual,
   resumoPatrimonioNoPeriodo,
 } from '../../src/metrics/patrimonio';
 import { baseFalsa, basePequena, c } from './auxiliar';
@@ -58,9 +59,30 @@ describe('orçamento', () => {
 
   it('sem histórico, projeta pelo ritmo (regra de três)', () => {
     const soDezembro = { ...base, lancamentos: base.lancamentos.filter((l) => l.mes === '2026-12') };
-    const nb = execucaoOrcamento(soDezembro, ORC, '2026-12', '2026-12-16').itens.find((i) => i.tipoChave === 'necessidades básicas')!;
+    const ex = execucaoOrcamento(soDezembro, ORC, '2026-12', '2026-12-16');
+    const nb = ex.itens.find((i) => i.tipoChave === 'necessidades básicas')!;
     expect(nb.projecao).toBe(c(7750)); // 4000 ÷ (16/31)
     expect(nb.statusProjetado).toBe('estourado');
+    expect(ex.metodoProjecao).toBe('ritmo');
+  });
+
+  it('sem histórico e antes do dia 7: projeção = realizado (não prevê estouro)', () => {
+    const soDezembro = { ...base, lancamentos: base.lancamentos.filter((l) => l.mes === '2026-12' && l.data <= '2026-12-02') };
+    const ex = execucaoOrcamento(soDezembro, ORC, '2026-12', '2026-12-03');
+    const nb = ex.itens.find((i) => i.tipoChave === 'necessidades básicas')!;
+    // Antes: 3000 ÷ (3/31) = 31.000 → "vai estourar" no dia 3.
+    expect(nb).toMatchObject({ realizado: c(3000), projecao: c(3000), statusProjetado: 'ok' });
+    expect(ex.metodoProjecao).toBe('realizado');
+  });
+
+  it('último dia de um mês curto: projeção = realizado (compara pela fração do mês)', () => {
+    // Janeiro teve mercado no dia 30. Em 28/02 o mês acabou: nada mais a projetar.
+    const b = basePequena([['2026-01-30', 1000, 'Supermercado'], ['2026-02-10', 500, 'Supermercado']]);
+    const nb = execucaoOrcamento(b, ORC, '2026-02', '2026-02-28').itens.find((i) => i.tipoChave === 'necessidades básicas')!;
+    expect(nb.projecao).toBe(nb.realizado);
+    expect(gastoTipicoAposODia(b, '2026-02', 28)!.get('necessidades básicas')).toBeUndefined();
+    // Em 14/02 (50% do mês), o mercado de 30/01 (97% do mês) ainda está por vir.
+    expect(gastoTipicoAposODia(b, '2026-02', 14)!.get('necessidades básicas')).toBe(c(1000));
   });
 
   it('gasto típico depois do dia: média dos meses anteriores', () => {
@@ -128,8 +150,8 @@ describe('patrimônio', () => {
   it('variação e rendimento estimado = Δ riqueza − poupança', () => {
     const ev = evolucaoPatrimonio(base);
     expect(ev).toEqual([
-      { mes: '2026-02', riqueza: c(23500), mesAnterior: '2026-01', meses: 1, variacao: c(3000), aportes: c(1000), poupanca: c(3000), rendimentoEstimado: 0 },
-      { mes: '2026-04', riqueza: c(28600), mesAnterior: '2026-02', meses: 2, variacao: c(5100), aportes: 0, poupanca: c(4000), rendimentoEstimado: c(1100) },
+      { mes: '2026-02', riqueza: c(23500), mesAnterior: '2026-01', meses: 1, variacao: c(3000), aportes: c(1000), poupanca: c(3000), rendimentoEstimado: 0, mesesSemLancamentos: [], usdSemCotacao: false },
+      { mes: '2026-04', riqueza: c(28600), mesAnterior: '2026-02', meses: 2, variacao: c(5100), aportes: 0, poupanca: c(4000), rendimentoEstimado: c(1100), mesesSemLancamentos: [], usdSemCotacao: false },
     ]);
   });
 
@@ -139,6 +161,35 @@ describe('patrimônio', () => {
     // Hoje em abril: só fev e mar contam (gasto médio 2.000).
     expect(gastoMedioMensal(base, '2026-04-16')).toBe(c(2000));
     expect(mesesDeReserva(base, '2026-04-16')).toBeCloseTo(14.3);
+  });
+
+  it('mês sem nenhum lançamento no intervalo → rendimento "sem dado" (null), fora da soma', () => {
+    // Igual à base, mas sem os lançamentos de março: a variação fev→abr não
+    // pode virar "rendimento", porque não sabemos a poupança de março.
+    const semMarco = { ...base, lancamentos: base.lancamentos.filter((l) => l.mes !== '2026-03') };
+    const ev = evolucaoPatrimonio(semMarco);
+    expect(ev[1]).toMatchObject({ rendimentoEstimado: null, mesesSemLancamentos: ['2026-03'] });
+    const r = resumoPatrimonio(semMarco)!;
+    expect(r.rendimentoEstimado).toBe(0); // só o intervalo jan→fev conta
+    expect(r.rendimentoIncompleto).toBe(true);
+    expect(resumoPatrimonio(base)!.rendimentoIncompleto).toBe(false);
+  });
+
+  it('crescimento em %: crescimento ÷ riqueza inicial (null se a base ≤ 0)', () => {
+    expect(resumoPatrimonioNoPeriodo(base, '2026-03', '2026-04')!.crescimentoPct).toBeCloseTo(5100 / 23500);
+    expect(crescimentoPercentual(c(100), 0)).toBeNull();
+    expect(crescimentoPercentual(c(100), -c(50))).toBeNull();
+    expect(crescimentoPercentual(c(50), c(200))).toBe(0.25);
+  });
+
+  it('dólar sem cotação: riqueza segue a regra da planilha, mas o mês é sinalizado', () => {
+    const b = { ...base, patrimonio: [...base.patrimonio, snap('2026-05', 29000, 100, null)] };
+    const s = seriePatrimonio(b);
+    expect(s.at(-1)).toMatchObject({ riqueza: c(29000), usdSemCotacao: true });
+    expect(s[0]!.usdSemCotacao).toBe(false);
+    expect(evolucaoPatrimonio(b).at(-1)!.usdSemCotacao).toBe(true);
+    // Sem saldo em R$ (só dólar), o mês continua "sem dado".
+    expect(seriePatrimonio({ ...base, patrimonio: [snap('2026-05', null, 100, null)] })[0]!.riqueza).toBeNull();
   });
 
   it('resumo dentro do período escolhido', () => {

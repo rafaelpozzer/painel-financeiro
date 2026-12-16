@@ -6,6 +6,15 @@
 
 import type { Categoria, Lancamento } from './tipos';
 
+/**
+ * Texto livre (Fluxo, Observação...) que começa com = + - @ (ou tab/retorno)
+ * seria lido pelo Excel como FÓRMULA ("injeção de fórmula"). Um apóstrofo na
+ * frente faz o Excel tratar como texto.
+ */
+export function protegerTexto(texto: string): string {
+  return /^[=+\-@\t\r]/.test(texto) ? `'${texto}` : texto;
+}
+
 /** Coloca aspas quando necessário (texto com ; " ou quebra de linha). */
 function campo(texto: string): string {
   return /[;"\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
@@ -30,11 +39,12 @@ export function gerarCsv(lancamentos: readonly Lancamento[], categorias: readonl
     linhas.push([
       dataBr(l.data),
       valorCsv(l.valorCentavos),
-      l.fluxo,
-      tipoNome.get(l.tipoChave) ?? 'Sem categoria',
+      protegerTexto(l.fluxo),
+      protegerTexto(tipoNome.get(l.tipoChave) ?? 'Sem categoria'),
       l.classificacao,
-      l.observacao,
-      String(l.linha),
+      protegerTexto(l.observacao),
+      // Lançamento criado no app não tem linha na planilha: fica vazio.
+      l.linha > 0 ? String(l.linha) : '',
     ]);
   }
   return '﻿' + linhas.map((l) => l.map(campo).join(';')).join('\r\n') + '\r\n';

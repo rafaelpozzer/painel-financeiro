@@ -9,7 +9,7 @@ import type { FiltroLancamentos } from '../metrics/filtros';
 import type { Periodo } from '../metrics/periodo';
 import type { Base } from '../metrics/totais';
 
-/** Ordem de prioridade em caso de empate de impacto: alerta > atenção > positivo > info. */
+/** Gravidade; é o 1º critério de ordenação: alerta > atenção > positivo > info. */
 export type Severidade = 'alerta' | 'atencao' | 'positivo' | 'info';
 
 /**
@@ -31,7 +31,14 @@ export interface Insight {
   destaque?: Trecho[];
   texto: Trecho[];
   severidade: Severidade;
-  /** Impacto em R$ (centavos). A lista é ordenada pelo valor absoluto. */
+  /**
+   * Impacto em centavos, para ORDENAR os cards de mesma gravidade (pelo valor
+   * absoluto). Para ficar comparável entre regras, fluxos são expressos em
+   * R$ POR MÊS (ex.: gasto acima da meta ÷ meses do período; custo mensal
+   * das assinaturas; tendência mensal da renda extra). Exceções, cada uma
+   * documentada na sua regra: um lançamento isolado (lancamentosAnomalos)
+   * usa o valor do próprio lançamento.
+   */
   impacto: number;
   /** Se existir, o card ganha "Ver lançamentos ›" com este filtro. */
   filtro?: FiltroLancamentos;

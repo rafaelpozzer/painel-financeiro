@@ -1,9 +1,9 @@
 // Botão "Importar planilha" e a folha com o resumo da importação.
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { ResumoMescla } from '../../data/edicao';
 import type { Aviso, ResumoImportacao, TipoAviso } from '../../data/tipos';
 import { useApp } from '../estado/AppEstado';
-import { dataBr, dataHoraBr } from '../formato';
+import { dataBr, dataHoraBr, moeda } from '../formato';
 import { Botao } from './base';
 import { BottomSheet } from './BottomSheet';
 import { IconeAlerta, IconeUpload } from './Icones';
@@ -81,6 +81,7 @@ export function DetalhesImportacao({ resumo, mescla }: { resumo: ResumoImportaca
   return (
     <div className="space-y-4 text-sm">
       {mescla && !mescla.primeiraImportacao && <ResultadoMescla m={mescla} />}
+      {mescla && mescla.sumiramDoArquivo.length > 0 && <SumiramDoArquivo m={mescla} />}
       <dl className="grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-slate-50 p-3"><dt className="text-slate-500">Lançamentos</dt><dd className="text-xl font-semibold">{resumo.nLancamentos}</dd></div>
         <div className="rounded-xl bg-slate-50 p-3"><dt className="text-slate-500">Categorias</dt><dd className="text-xl font-semibold">{resumo.nCategorias}</dd></div>
@@ -122,6 +123,7 @@ export function DetalhesImportacao({ resumo, mescla }: { resumo: ResumoImportaca
 /** O que a reimportação mudou no app (a planilha é MESCLADA, não substitui). */
 function ResultadoMescla({ m }: { m: ResumoMescla }) {
   const itens = [
+    m.mescladoPorId && 'O arquivo é um backup do app: mesclado pelos lançamentos, sem duplicar',
     `${m.lancamentosNovos} lançamento(s) novo(s) entraram`,
     m.lancamentosJaNoApp > 0 && `${m.lancamentosJaNoApp} já estavam no app (não foram duplicados)`,
     m.lancamentosIgnorados > 0 && `${m.lancamentosIgnorados} você tinha apagado ou editado no app e continuam como estão`,
@@ -129,6 +131,9 @@ function ResultadoMescla({ m }: { m: ResumoMescla }) {
     m.mesesPatrimonioNovos + m.mesesPatrimonioAtualizados > 0 &&
       `Patrimônio: ${m.mesesPatrimonioNovos} mês(es) novo(s), ${m.mesesPatrimonioAtualizados} atualizado(s)`,
     m.mesesPatrimonioMantidos > 0 && `${m.mesesPatrimonioMantidos} mês(es) de patrimônio editados no app foram mantidos`,
+    m.mesesPatrimonioIgnorados > 0 && `${m.mesesPatrimonioIgnorados} mês(es) de patrimônio que você apagou no app continuam apagados`,
+    m.categoriasAlteradas.length > 0 && `Categorias atualizadas pela planilha: ${m.categoriasAlteradas.join(', ')}`,
+    m.contasRemovidas.length > 0 && `Contas que saíram da planilha (sem saldo): ${m.contasRemovidas.join(', ')}`,
   ].filter(Boolean);
   return (
     <div className="rounded-xl bg-teal-50 p-3 text-teal-900">
@@ -138,13 +143,92 @@ function ResultadoMescla({ m }: { m: ResumoMescla }) {
   );
 }
 
+/**
+ * Lançamentos que vieram da planilha e não estão mais no arquivo (apagados ou
+ * corrigidos no Excel). Nada some sozinho: o botão remove todos de uma vez.
+ */
+function SumiramDoArquivo({ m }: { m: ResumoMescla }) {
+  const { removerLancamentos, prefs } = useApp();
+  const [feito, setFeito] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const lista = m.sumiramDoArquivo;
+  const corrigidos = new Set(m.possiveisCorrecoes.map((c) => c.antigo.id));
+  if (feito) return <p className="rounded-xl bg-emerald-50 p-3 text-emerald-800">{lista.length} lançamento(s) antigo(s) removido(s).</p>;
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+      <p className="font-semibold text-amber-900">{lista.length} lançamento(s) não estão mais na planilha</p>
+      <p className="mt-1 text-slate-700">
+        Estavam no app (vieram de uma importação anterior), mas sumiram do arquivo: provavelmente você apagou ou corrigiu a
+        linha no Excel. {corrigidos.size > 0 && `${corrigidos.size} parecem ter sido corrigidos (a versão nova já entrou). `}
+        Enquanto estiverem aqui, contam nos totais.
+      </p>
+      <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-slate-700">
+        {lista.map((l) => (
+          <li key={l.id} className="flex justify-between gap-2">
+            <span className="min-w-0 truncate">{dataBr(l.data)} · {l.fluxo}{corrigidos.has(l.id) && ' (corrigido)'}</span>
+            <span className="numeros shrink-0">{moeda(l.valorCentavos, prefs.ocultarValores)}</span>
+          </li>
+        ))}
+      </ul>
+      <Botao variante="secundario" className="mt-2 w-full" desativado={ocupado} aoTocar={async () => {
+        setOcupado(true);
+        try {
+          await removerLancamentos(lista.map((l) => l.id));
+          setFeito(true);
+        } finally {
+          setOcupado(false);
+        }
+      }}>
+        Remover do app ({lista.length})
+      </Botao>
+    </div>
+  );
+}
+
 /** Folha aberta logo depois de importar. */
 export function FolhaResumoImportacao() {
-  const { resumoRecente, fecharResumoRecente } = useApp();
+  const { resumoRecente, fecharResumoRecente, podeDesfazerImportacao, desfazerImportacao } = useApp();
+  const [erro, setErro] = useState('');
   return (
     <BottomSheet aberto={resumoRecente !== null} titulo="Planilha importada" aoFechar={fecharResumoRecente}
-      rodape={<Botao className="w-full" aoTocar={fecharResumoRecente}>Ver meu painel</Botao>}>
+      rodape={
+        <div className="flex gap-2">
+          {podeDesfazerImportacao && (
+            <Botao variante="secundario" className="flex-1" aoTocar={() => desfazerImportacao().catch((e) => setErro(String(e?.message ?? e)))}>
+              Desfazer
+            </Botao>
+          )}
+          <Botao className="flex-1" aoTocar={fecharResumoRecente}>Ver meu painel</Botao>
+        </div>
+      }>
+      {erro && <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-gasto">{erro}</p>}
+      {resumoRecente?.backupDesatualizado && (
+        <p className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          Este backup foi alterado no Excel depois de exportado, então não dá para restaurá-lo exatamente: ele foi mesclado como uma planilha comum.
+        </p>
+      )}
       {resumoRecente && <DetalhesImportacao resumo={resumoRecente.resumo} mescla={resumoRecente.mescla} />}
+    </BottomSheet>
+  );
+}
+
+/** O arquivo é um backup do app e já há dados aqui: restaurar ou mesclar? */
+export function FolhaEscolhaBackup() {
+  const { backupAguardando, decidirBackup } = useApp();
+  return (
+    <BottomSheet aberto={backupAguardando !== null} titulo="Este arquivo é um backup do app" aoFechar={() => void decidirBackup('cancelar')}>
+      {backupAguardando && (
+        <div className="space-y-3 text-sm">
+          <p className="text-slate-600">
+            Backup feito em {backupAguardando.exportadoEm ? dataHoraBr(backupAguardando.exportadoEm) : 'data desconhecida'}, com{' '}
+            {backupAguardando.lancamentos} lançamentos.
+          </p>
+          <Botao className="w-full" aoTocar={() => void decidirBackup('restaurar')}>Restaurar (substitui tudo pelo backup)</Botao>
+          <p className="text-xs text-slate-500">Use num celular novo ou para voltar a como estava no dia do backup. O que foi lançado depois dele some (dá para desfazer logo em seguida).</p>
+          <Botao variante="secundario" className="w-full" aoTocar={() => void decidirBackup('mesclar')}>Mesclar com o que está aqui</Botao>
+          <p className="text-xs text-slate-500">Junta os lançamentos do backup que ainda não estão no app, sem duplicar.</p>
+        </div>
+      )}
     </BottomSheet>
   );
 }

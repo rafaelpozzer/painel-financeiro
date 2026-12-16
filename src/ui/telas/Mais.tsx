@@ -22,7 +22,7 @@ const ATALHOS: { tela: Tela; nome: string; descricao: string }[] = [
 ];
 
 export function TelaMais() {
-  const { irPara, dados, erroImportacao, apagarDados } = useApp();
+  const { irPara, dados, erroImportacao, apagarDados, armazenamentoProtegido, podeDesfazerImportacao, desfazerImportacao } = useApp();
   const [detalhes, setDetalhes] = useState(false);
   const [confirmarApagar, setConfirmarApagar] = useState(false);
   const [tema, setTema] = useEscolhaTema();
@@ -46,6 +46,11 @@ export function TelaMais() {
       <Cartao rotulo="Backup">
         <TituloSecao>Backup</TituloSecao>
         <CartaoBackup />
+        <p className={`mt-3 rounded-xl p-3 text-xs ${armazenamentoProtegido ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+          {armazenamentoProtegido
+            ? 'Armazenamento protegido: o navegador não apaga os dados sozinho, nem com o celular sem espaço.'
+            : 'Armazenamento não protegido: com o celular sem espaço, o navegador pode apagar os dados do app. Instale o app (Adicionar à tela inicial) e mantenha o backup em dia.'}
+        </p>
       </Cartao>
 
       <Cartao rotulo="Planilha">
@@ -58,11 +63,15 @@ export function TelaMais() {
         <div className="mt-3 flex flex-col gap-2">
           <BotaoImportar texto="Importar planilha atualizada" className="w-full" />
           <BotaoDemo />
+          {podeDesfazerImportacao && (
+            <Botao variante="secundario" className="w-full" aoTocar={() => void desfazerImportacao()}>Desfazer a última importação</Botao>
+          )}
         </div>
         <p className="mt-2 text-xs text-slate-500">
           Importar de novo <b>mescla</b>: só entram lançamentos que ainda não estão no app. O que você lançou, corrigiu ou
-          apagou aqui é mantido, assim como os meses de patrimônio e as metas editados no app. Lançar a mesma coisa no
-          app e no Excel faz ela aparecer duas vezes.
+          apagou aqui é mantido, assim como os meses de patrimônio e as metas editados no app. Linhas apagadas ou
+          corrigidas no Excel aparecem no resumo para você remover. Lançar a mesma coisa no app e no Excel faz ela
+          aparecer duas vezes. Um backup do app pode ser restaurado (substitui tudo) ou mesclado.
         </p>
         {erroImportacao && <p className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-gasto">{erroImportacao}</p>}
       </Cartao>

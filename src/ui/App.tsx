@@ -1,8 +1,9 @@
 // Estrutura do app: cabeçalho (período), tela atual e barra inferior.
+import { AvisoAtualizacao } from './componentes/AvisoAtualizacao';
 import { BarraInferior } from './componentes/BarraInferior';
 import { Cabecalho } from './componentes/Cabecalho';
-import { BotaoDemo, BotaoImportar, FolhaResumoImportacao } from './componentes/Importacao';
-import { EstadoVazio } from './componentes/base';
+import { BotaoDemo, BotaoImportar, FolhaEscolhaBackup, FolhaResumoImportacao } from './componentes/Importacao';
+import { Botao, EstadoVazio } from './componentes/base';
 import { useApp } from './estado/AppEstado';
 import { TelaAnalise } from './telas/Analise';
 import { TelaEntrada } from './telas/Entrada';
@@ -37,9 +38,20 @@ function BoasVindas() {
 }
 
 export function App() {
-  const { carregando, dados, tela } = useApp();
+  const { carregando, erroCarregar, dados, tela } = useApp();
   if (carregando) return <EstadoVazio titulo="Carregando…" />;
-  if (!dados) return (<><BoasVindas /><FolhaResumoImportacao /></>);
+  // Falha ao ler o que está guardado: NÃO mostra a tela de importar (importar
+  // agora gravaria por cima dos seus dados). Normalmente tentar de novo resolve.
+  if (erroCarregar) {
+    return (
+      <EstadoVazio
+        titulo="Não consegui ler os dados guardados neste aparelho"
+        texto={`Seus dados não foram apagados. Feche e abra o app de novo. Se continuar, avise com este erro: ${erroCarregar}`}
+        acao={<Botao aoTocar={() => location.reload()}>Tentar de novo</Botao>}
+      />
+    );
+  }
+  if (!dados) return (<><BoasVindas /><FolhaResumoImportacao /><FolhaEscolhaBackup /></>);
 
   const conteudo = {
     resumo: <TelaResumo />,
@@ -59,6 +71,8 @@ export function App() {
       <main className="mx-auto max-w-3xl px-3 py-3">{conteudo}</main>
       <BarraInferior />
       <FolhaResumoImportacao />
+      <FolhaEscolhaBackup />
+      <AvisoAtualizacao />
     </div>
   );
 }

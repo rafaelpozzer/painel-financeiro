@@ -7,7 +7,8 @@ import { moeda, percentual, pontosPercentuais } from '../formato';
 /** Valor em R$ que respeita o "olho" (ocultar valores). */
 export function Moeda({ centavos, className = '' }: { centavos: number; className?: string }) {
   const { prefs } = useApp();
-  const cor = centavos < 0 ? 'text-gasto' : '';
+  // Com o olho fechado nem a cor entrega se o valor é negativo.
+  const cor = centavos < 0 && !prefs.ocultarValores ? 'text-gasto' : '';
   return <span className={`numeros whitespace-nowrap ${cor} ${className}`}>{moeda(centavos, prefs.ocultarValores)}</span>;
 }
 
@@ -32,7 +33,7 @@ export function SeloVariacao({ v, subirEhBom, formato = 'moeda' }: { v: Variacao
 export function Cartao({ children, className = '', aoTocar, rotulo }: { children: ReactNode; className?: string; aoTocar?: () => void; rotulo?: string }) {
   const classes = `rounded-2xl bg-white p-4 shadow-sm ${className}`;
   return aoTocar ? (
-    <button className={`${classes} text-left transition active:scale-[0.98] active:bg-slate-50`} onClick={aoTocar} aria-label={rotulo}>
+    <button type="button" className={`${classes} text-left transition active:scale-[0.98] active:bg-slate-50`} onClick={aoTocar} aria-label={rotulo}>
       {children}
     </button>
   ) : (
@@ -52,10 +53,10 @@ export function TituloSecao({ children, acao }: { children: ReactNode; acao?: Re
 export function Chip({ ativo, children, aoTocar, aoRemover }: { ativo?: boolean; children: ReactNode; aoTocar?: () => void; aoRemover?: () => void }) {
   const cls = ativo ? 'border-marca bg-marca-clara text-marca' : 'border-slate-300 bg-white text-slate-700';
   return (
-    <span className={`inline-flex min-h-9 items-center rounded-full border text-sm ${cls}`}>
-      <button className="px-3 py-1.5" onClick={aoTocar} disabled={!aoTocar} aria-pressed={ativo}>{children}</button>
+    <span className={`inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border text-sm ${cls}`}>
+      <button type="button" className="px-3 py-1.5" onClick={aoTocar} disabled={!aoTocar} aria-pressed={ativo}>{children}</button>
       {aoRemover && (
-        <button className="-ml-1 py-1.5 pr-3 text-base leading-none" onClick={aoRemover} aria-label={`Remover filtro ${String(children)}`}>×</button>
+        <button type="button" className="-ml-2 flex min-h-11 min-w-11 items-center justify-center text-lg leading-none" onClick={aoRemover} aria-label={`Remover filtro ${String(children)}`}>×</button>
       )}
     </span>
   );
@@ -80,7 +81,7 @@ export function Botao({ children, aoTocar, variante = 'primario', className = ''
     perigo: 'bg-white text-gasto border border-red-300 active:bg-red-50',
   }[variante];
   return (
-    <button className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 font-medium disabled:opacity-50 ${cores} ${className}`}
+    <button type="button" className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 font-medium disabled:opacity-50 ${cores} ${className}`}
       onClick={aoTocar} disabled={desativado}>
       {children}
     </button>

@@ -7,7 +7,8 @@
 // =============================================================================
 
 import * as XLSX from 'xlsx';
-import { lerCategorias, lerLancamentos, lerOrcamento, lerPatrimonio } from './normalizar';
+import { ABA_BACKUP, assinaturaDados, decodificarBackup } from './backupEmbutido';
+import { lerCategorias, lerLancamentos, lerOrcamento, lerPatrimonio, type OpcoesLeitura } from './normalizar';
 import { chaveDe } from './texto';
 import type { Aviso, DadosImportados, Matriz } from './tipos';
 
@@ -78,6 +79,9 @@ export function lerPlanilha(
     cellStyles: false,
   });
 
+  // Sistema de datas 1904 (Excel antigo de Mac): os seriais precisam de ajuste.
+  const opcoes: OpcoesLeitura = { data1904: !!livro.Workbook?.WBProps?.date1904 };
+
   const avisos: Aviso[] = [];
   const matrizDe = (nome: string, obrigatoria: boolean): Matriz | null => {
     const aba = acharAba(livro, nome);
@@ -101,17 +105,17 @@ export function lerPlanilha(
 
   const categorias = mCategorias ? lerCategorias(mCategorias, ABAS.categorias, avisos) : [];
   const { lancamentos, nLinhasVazias } = mEntrada
-    ? lerLancamentos(mEntrada, categorias, ABAS.entrada, avisos)
+    ? lerLancamentos(mEntrada, categorias, ABAS.entrada, avisos, opcoes)
     : { lancamentos: [], nLinhasVazias: 0 };
   const orcamento = mOrcamento ? lerOrcamento(mOrcamento, ABAS.orcamento, avisos) : null;
   const { contas, snapshots } = mPatrimonio
-    ? lerPatrimonio(mPatrimonio, ABAS.patrimonio, avisos)
+    ? lerPatrimonio(mPatrimonio, ABAS.patrimonio, avisos, opcoes)
     : { contas: [], snapshots: [] };
 
   // Lançamentos sempre em ordem de data (e de linha, para empates).
   lancamentos.sort((a, b) => a.data.localeCompare(b.data) || a.linha - b.linha);
 
-  return {
+  const dados: DadosImportados = {
     categorias,
     lancamentos,
     contas,
@@ -129,4 +133,18 @@ export function lerPlanilha(
       avisos,
     },
   };
+
+  // Backup exportado pelo app: traz a cópia completa da aba oculta, se as abas
+  // visíveis não foram mudadas depois (assinatura igual).
+  const abaBackup = livro.Sheets[ABA_BACKUP];
+  if (abaBackup) {
+    const linhas = abaParaMatriz(abaBackup).map((linha) => linha[0] ?? null);
+    const backup = decodificarBackup(linhas);
+    if (backup && backup.assinatura === assinaturaDados(dados)) {
+      dados.backup = { app: backup.app, exportadoEm: backup.exportadoEm, ...(backup.edicaoOrcamento === undefined ? {} : { edicaoOrcamento: backup.edicaoOrcamento }) };
+    } else {
+      dados.backupDesatualizado = true;
+    }
+  }
+  return dados;
 }

@@ -35,3 +35,23 @@ export function tendenciaLinear(valores: readonly number[]): { inclinacao: numbe
   const inclinacao = num / den;
   return { inclinacao, intercepto: my - inclinacao * mx };
 }
+
+/** Mediana (valor do meio, depois de ordenar). null sem valores. */
+export function mediana(valores: readonly number[]): number | null {
+  if (valores.length === 0) return null;
+  const v = [...valores].sort((a, b) => a - b);
+  const meio = Math.floor(v.length / 2);
+  return v.length % 2 === 1 ? v[meio]! : (v[meio - 1]! + v[meio]!) / 2;
+}
+
+/**
+ * Desvio absoluto mediano (MAD): a mediana das distâncias até a mediana.
+ * É uma medida de "espalhamento" que, ao contrário do desvio-padrão, não é
+ * puxada por um único valor enorme. Multiplicado por 1,4826 fica comparável
+ * ao desvio-padrão quando os dados são "normais".
+ */
+export function desvioAbsolutoMediano(valores: readonly number[]): number | null {
+  const m = mediana(valores);
+  if (m === null) return null;
+  return mediana(valores.map((v) => Math.abs(v - m)));
+}

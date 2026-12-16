@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dentroDoPeriodo,
   deslocarData,
   descreverPeriodo,
   mesesDoPeriodo,
   periodoDeComparacao,
+  periodoDeSelecao,
   periodoDoAtalho,
   periodoParcial,
   quantidadeDeMeses,
@@ -73,5 +75,34 @@ describe('utilidades', () => {
     expect(descreverPeriodo({ inicio: '2026-03-01', fim: '2026-03-31' })).toBe('mar/26');
     expect(descreverPeriodo({ inicio: '2026-12-01', fim: '2026-12-16' })).toBe('01/12 a 16/12/26');
     expect(descreverPeriodo({ inicio: '2026-01-01', fim: '2026-06-30' })).toBe('jan/26 – jun/26');
+  });
+});
+
+describe('seleção livre de meses e visão geral', () => {
+  const HOJE = '2026-12-16';
+
+  it('meses vizinhos viram um intervalo normal; o mês atual termina hoje', () => {
+    expect(periodoDeSelecao(['2026-12', '2026-11', '2026-10'], HOJE)).toEqual({ inicio: '2026-10-01', fim: '2026-12-16' });
+  });
+
+  it('meses separados guardam a lista, e só eles contam', () => {
+    const p = periodoDeSelecao(['2026-03', '2025-01', '2026-01', '2027-01'], HOJE); // 2027 é futuro: ignorado
+    expect(p).toEqual({ inicio: '2025-01-01', fim: '2026-03-31', meses: ['2025-01', '2026-01', '2026-03'] });
+    expect(dentroDoPeriodo('2026-01-15', p)).toBe(true);
+    expect(dentroDoPeriodo('2026-02-15', p)).toBe(false);
+    expect(mesesDoPeriodo(p)).toEqual(['2025-01', '2026-01', '2026-03']);
+    expect(descreverPeriodo(p)).toBe('jan/25, jan/26, mar/26');
+  });
+
+  it('comparação desloca cada mês escolhido', () => {
+    const p = periodoDeSelecao(['2026-01', '2026-03'], HOJE);
+    expect(periodoDeComparacao(p, 'ano-passado')).toEqual({ inicio: '2025-01-01', fim: '2025-03-31', meses: ['2025-01', '2025-03'] });
+    expect(periodoDeComparacao(p, 'anterior')!.meses).toEqual(['2025-10', '2025-12']);
+  });
+
+  it('"tudo" vai do primeiro mês com dados até hoje', () => {
+    expect(periodoDoAtalho('tudo', HOJE, undefined, { primeiroMes: '2025-01' })).toEqual({ inicio: '2025-01-01', fim: HOJE });
+    expect(periodoDoAtalho('selecao', HOJE, undefined, { mesesEscolhidos: ['2026-12'] })).toEqual({ inicio: '2026-12-01', fim: HOJE });
+    expect(() => periodoDeSelecao([], HOJE)).toThrow();
   });
 });

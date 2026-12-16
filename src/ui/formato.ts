@@ -2,6 +2,8 @@
 // Formatação para exibir: moeda brasileira, porcentagens e datas.
 // =============================================================================
 
+import { lerValorDigitado } from '../data/valores';
+
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const PCT = (casas: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: casas, maximumFractionDigits: casas });
@@ -56,10 +58,28 @@ export function hojeIso(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** "R$ 1.234,56" digitado → centavos (aceita "1234,5", "1.234", vazio = undefined). */
+/**
+ * "R$ 1.234,56" digitado → centavos. "1.500" = mil e quinhentos; vazio ou
+ * inválido = undefined. As regras ficam em src/data/valores.ts (lerValorDigitado).
+ */
 export function lerReaisDigitados(texto: string): number | undefined {
-  const t = texto.replace(/R\$|\s/g, '');
-  if (t === '') return undefined;
-  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
-  return Number.isFinite(n) ? Math.round(n * 100) : undefined;
+  return lerValorDigitado(texto);
+}
+
+/** Centavos → texto para preencher um campo de valor: 150000 → "1.500,00". */
+export function centavosParaCampo(centavos: number | undefined): string {
+  if (centavos === undefined) return '';
+  return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(centavos / 100);
+}
+
+/** Fração → texto de campo de porcentagem: 0,125 → "12,5". */
+export function fracaoParaCampo(fracao: number): string {
+  return NUM1.format(fracao * 100).replace(/,0$/, '');
+}
+
+/** "12,5" digitado → 0,125. Inválido → undefined. */
+export function lerPercentualDigitado(texto: string): number | undefined {
+  const t = texto.trim().replace('%', '').replace(',', '.');
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return undefined;
+  return Number(t) / 100;
 }

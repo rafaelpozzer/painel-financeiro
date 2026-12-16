@@ -1,4 +1,6 @@
 // Tela Patrimônio & Investimentos (aba Patrimônio da planilha):
+// - período PRÓPRIO desta tela: por padrão toda a história (do primeiro saldo
+//   até hoje); dá para ver um ano, os últimos 12 meses ou o período do topo;
 // - cards: riqueza, crescimento no período, aportes, rendimento estimado,
 //   meses de reserva;
 // - linha da riqueza (meses "sem dado" ficam em branco, não viram zero);
@@ -7,7 +9,6 @@
 // - botão para lançar/corrigir os saldos de um mês (toque num mês para corrigir).
 import { useMemo, useState } from 'react';
 import { mesDe } from '../../data/datas';
-import { MESES_MINIMOS_GRAFICO } from '../../metrics/resumo';
 import {
   composicaoPatrimonio,
   evolucaoPatrimonio,
@@ -17,7 +18,8 @@ import {
   seriePatrimonio,
 } from '../../metrics/patrimonio';
 import { mesesDoPeriodo, periodoDeMeses, rotuloMesCurto } from '../../metrics/periodo';
-import { Botao, Cartao, EstadoVazio, Moeda, TituloSecao } from '../componentes/base';
+import { anosComPatrimonio, intervaloPatrimonio } from '../../metrics/selecao';
+import { Botao, Cartao, Chip, EstadoVazio, Moeda, TituloSecao } from '../componentes/base';
 import { FormPatrimonio } from '../componentes/FormPatrimonio';
 import { IconeEditar } from '../componentes/Icones';
 import { CORES, Grafico, type OpcoesGrafico } from '../componentes/Grafico';
@@ -27,10 +29,21 @@ import { moeda, moedaCompacta, percentual } from '../formato';
 const NUM1 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
 export function TelaPatrimonio() {
-  const { base, periodo, prefs, hoje, abrirLancamentos } = useApp();
+  const { base, periodo, prefs, alterarPrefs, hoje, abrirLancamentos } = useApp();
   const oc = prefs.ocultarValores;
-  const meses = useMemo(() => mesesDoPeriodo(periodo), [periodo]);
-  const [mesInicio, mesFim] = [meses[0]!, meses[meses.length - 1]!];
+  const escolha = prefs.periodoPatrimonio ?? 'tudo';
+  const anos = useMemo(() => anosComPatrimonio(base!), [base]);
+  const { mesInicio, mesFim } = useMemo(
+    () => intervaloPatrimonio(escolha, base!, hoje, mesesDoPeriodo(periodo)),
+    [escolha, base, hoje, periodo],
+  );
+  const periodoTela = periodoDeMeses(mesInicio, mesFim);
+  const opcoesPeriodo: { valor: string; nome: string }[] = [
+    { valor: 'tudo', nome: 'Desde o início' },
+    ...anos.map((a) => ({ valor: a, nome: a })),
+    { valor: 'ultimos-12', nome: 'Últimos 12 meses' },
+    { valor: 'topo', nome: 'Período do topo' },
+  ];
   // Mês aberto no formulário de saldos (null = fechado).
   const [mesEditando, setMesEditando] = useState<string | null>(null);
   const form = <FormPatrimonio aberto={mesEditando !== null} mesInicial={mesEditando ?? mesDe(hoje)} aoFechar={() => setMesEditando(null)} />;
@@ -44,18 +57,16 @@ export function TelaPatrimonio() {
     [base, mesInicio, mesFim],
   );
 
-  // Linha da riqueza: meses do período (mínimo 6 para dar contexto).
-  const serie = useMemo(() => {
-    const todos = seriePatrimonio(base!);
-    const dentro = todos.filter((p) => p.mes <= mesFim);
-    const desde = meses.length >= MESES_MINIMOS_GRAFICO ? mesInicio : dentro.at(-MESES_MINIMOS_GRAFICO)?.mes ?? mesInicio;
-    return dentro.filter((p) => p.mes >= desde);
-  }, [base, meses, mesInicio, mesFim]);
+  // Linha da riqueza: todos os meses do período escolhido nesta tela.
+  const serie = useMemo(
+    () => seriePatrimonio(base!).filter((p) => p.mes >= mesInicio && p.mes <= mesFim),
+    [base, mesInicio, mesFim],
+  );
 
   const opcoesLinha: OpcoesGrafico = useMemo(() => ({
     grid: { left: 8, right: 12, top: 10, bottom: 4, containLabel: true },
     tooltip: { trigger: 'axis', valueFormatter: (v: number | null) => (v === null || v === undefined ? 'sem dado' : moeda(v, oc)) },
-    xAxis: { type: 'category', data: serie.map((p) => rotuloMesCurto(p.mes)), boundaryGap: false, axisTick: { show: false } },
+    xAxis: { type: 'category', data: serie.map((p) => rotuloMesCurto(p.mes)), boundaryGap: false, axisTick: { show: false }, axisLabel: { hideOverlap: true } },
     yAxis: { type: 'value', scale: true, axisLabel: { formatter: (v: number) => moedaCompacta(v, oc) }, splitNumber: 3 },
     series: [{
       name: 'Riqueza', type: 'line', smooth: true, symbolSize: 8, connectNulls: false,
@@ -88,6 +99,12 @@ export function TelaPatrimonio() {
       <Botao className="w-full" aoTocar={() => setMesEditando(mesDe(hoje))}>
         <IconeEditar width={18} height={18} /> Atualizar saldos de {rotuloMesCurto(mesDe(hoje))}
       </Botao>
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Período desta tela">
+        {opcoesPeriodo.map((o) => (
+          <Chip key={o.valor} ativo={escolha === o.valor} aoTocar={() => alterarPrefs({ periodoPatrimonio: o.valor })}>{o.nome}</Chip>
+        ))}
+      </div>
+      <p className="-mt-2 text-xs text-slate-500">Mostrando {rotuloMesCurto(mesInicio)} a {rotuloMesCurto(mesFim)}.</p>
       <div className="grid grid-cols-2 gap-3">
         <Cartao className="col-span-2" rotulo="Riqueza">
           <p className="text-sm text-slate-500">Riqueza {resumo && `em ${rotuloMesCurto(resumo.atual.mes)}`}</p>
@@ -95,11 +112,11 @@ export function TelaPatrimonio() {
           {resumo && resumo.inicio.mes !== resumo.atual.mes && (
             <p className={`numeros text-sm font-medium ${resumo.crescimento >= 0 ? 'text-receita' : 'text-gasto'}`}>
               {resumo.crescimento >= 0 ? '▲' : '▼'} {moeda(Math.abs(resumo.crescimento), oc)} desde {rotuloMesCurto(resumo.inicio.mes)}
-              {resumo.inicio.riqueza > 0 && ` (${percentual(resumo.crescimento / resumo.inicio.riqueza)})`}
+              {resumo.crescimentoPct !== null && ` (${percentual(resumo.crescimentoPct)})`}
             </p>
           )}
         </Cartao>
-        <Cartao aoTocar={() => abrirLancamentos({ periodo, classificacoes: ['Investimentos'] })} rotulo="Aportes: ver lançamentos">
+        <Cartao aoTocar={() => abrirLancamentos({ periodo: periodoTela, classificacoes: ['Investimentos'] })} rotulo="Aportes: ver lançamentos">
           <p className="text-sm text-slate-500">Aportes</p>
           <p className="mt-1 text-lg font-semibold"><Moeda centavos={resumo?.aportes ?? 0} /></p>
           <p className="text-xs text-slate-500">lançados como Investimentos</p>
@@ -107,7 +124,7 @@ export function TelaPatrimonio() {
         <Cartao rotulo="Rendimento estimado">
           <p className="text-sm text-slate-500">Rendimento estimado</p>
           <p className="mt-1 text-lg font-semibold"><Moeda centavos={resumo?.rendimentoEstimado ?? 0} /></p>
-          <p className="text-xs text-slate-500">variação − poupança</p>
+          <p className="text-xs text-slate-500">{resumo?.rendimentoIncompleto ? 'variação − poupança; meses sem lançamentos ficam de fora' : 'variação − poupança'}</p>
         </Cartao>
         <Cartao className="col-span-2" rotulo="Reserva">
           <p className="text-sm text-slate-500">Seu patrimônio cobre</p>
@@ -156,7 +173,7 @@ export function TelaPatrimonio() {
                 </div>
                 <div className="mt-0.5 flex justify-between text-xs text-slate-500">
                   <span>Aportes {moeda(e.aportes, oc)}</span>
-                  <span>Rendimento est. {moeda(e.rendimentoEstimado, oc)}</span>
+                  <span>Rendimento est. {e.rendimentoEstimado === null ? 'sem dado' : moeda(e.rendimentoEstimado, oc)}</span>
                 </div>
                 </button>
               </li>
