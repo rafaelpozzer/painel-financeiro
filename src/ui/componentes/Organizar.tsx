@@ -108,7 +108,7 @@ export function GerenciarCategorias() {
       </p>
       {tipos.map((t) => (
         <div key={t.chave} className="mt-3">
-          <p className="text-xs font-semibold uppercase text-slate-500">{t.nome} · {t.classificacao}</p>
+          <p className="text-[13px] font-semibold text-slate-600">{t.nome} <span className="font-normal text-slate-500">· {t.classificacao}</span></p>
           <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200">
             {dados!.categorias.filter((c) => c.tipoChave === t.chave).map((c) => (
               <li key={c.chave}>

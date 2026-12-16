@@ -19,17 +19,18 @@ import {
 } from '../../metrics/patrimonio';
 import { mesesDoPeriodo, periodoDeMeses, rotuloMesCurto } from '../../metrics/periodo';
 import { anosComPatrimonio, intervaloPatrimonio } from '../../metrics/selecao';
-import { Botao, Cartao, Chip, EstadoVazio, Moeda, TituloSecao } from '../componentes/base';
+import { Botao, Cartao, Chip, Destaque, EstadoVazio, Moeda, TituloSecao } from '../componentes/base';
 import { FormPatrimonio } from '../componentes/FormPatrimonio';
 import { CartaoMetas } from '../componentes/Metas';
 import { IconeEditar } from '../componentes/Icones';
-import { CORES, Grafico, type OpcoesGrafico } from '../componentes/Grafico';
+import { CORES, Grafico, useCorDoGrafico, type OpcoesGrafico } from '../componentes/Grafico';
 import { useApp } from '../estado/AppEstado';
 import { moeda, moedaCompacta, percentual } from '../formato';
 
 const NUM1 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
 export function TelaPatrimonio() {
+  const corDoGrafico = useCorDoGrafico();
   const { base, periodo, prefs, alterarPrefs, hoje, abrirLancamentos } = useApp();
   const oc = prefs.ocultarValores;
   const escolha = prefs.periodoPatrimonio ?? 'tudo';
@@ -106,11 +107,10 @@ export function TelaPatrimonio() {
         ))}
       </div>
       <p className="-mt-2 text-xs text-slate-500">Mostrando {rotuloMesCurto(mesInicio)} a {rotuloMesCurto(mesFim)}.</p>
-      <CartaoMetas />
       <div className="grid grid-cols-2 gap-3">
         <Cartao className="col-span-2" rotulo="Riqueza">
           <p className="text-sm text-slate-500">Riqueza {resumo && `em ${rotuloMesCurto(resumo.atual.mes)}`}</p>
-          <p className="mt-1 text-2xl font-semibold">{resumo ? <Moeda centavos={resumo.atual.riqueza} /> : '—'}</p>
+          <Destaque>{resumo ? <Moeda centavos={resumo.atual.riqueza} /> : '—'}</Destaque>
           {resumo && resumo.inicio.mes !== resumo.atual.mes && (
             <p className={`numeros text-sm font-medium ${resumo.crescimento >= 0 ? 'text-receita' : 'text-gasto'}`}>
               {resumo.crescimento >= 0 ? '▲' : '▼'} {moeda(Math.abs(resumo.crescimento), oc)} desde {rotuloMesCurto(resumo.inicio.mes)}
@@ -134,6 +134,7 @@ export function TelaPatrimonio() {
           {gastoMedio !== null && <p className="text-xs text-slate-500">Gasto médio dos últimos 12 meses fechados: {moeda(gastoMedio, oc)}</p>}
         </Cartao>
       </div>
+      <CartaoMetas />
 
       <Cartao rotulo="Evolução da riqueza">
         <TituloSecao>Evolução da riqueza</TituloSecao>
@@ -152,7 +153,7 @@ export function TelaPatrimonio() {
           <ul className="mt-2 space-y-1.5 text-sm">
             {composicao.contas.map((c, i) => (
               <li key={c.chave} className="flex items-center gap-2">
-                <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: CORES.serie[i % CORES.serie.length] }} />
+                <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: corDoGrafico(CORES.serie[i % CORES.serie.length]!) }} />
                 <span className="flex-1">{c.nome}{c.moeda === 'USD' && <span className="text-xs text-slate-500"> (US$ convertido)</span>}</span>
                 <span className="numeros text-xs text-slate-500">{percentual(c.participacao)}</span>
                 <Moeda centavos={c.valor} className="w-28 text-right" />

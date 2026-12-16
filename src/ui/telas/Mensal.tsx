@@ -60,7 +60,7 @@ export function TelaMensal() {
 
       {/* Celular: um mês por vez */}
       <div className="md:hidden">
-        <div className="mb-3 flex items-center justify-between rounded-2xl bg-white p-1 shadow-sm">
+        <div className="mb-3 flex items-center justify-between rounded-[18px] border border-slate-200 bg-white p-1">
           <button className="rounded-xl p-3 disabled:opacity-30" disabled={i === 0} onClick={() => setIndice(i - 1)} aria-label="Mês anterior"><IconeEsquerda /></button>
           <span className="inline-block font-semibold first-letter:uppercase">{rotuloMesLongo(mes)}</span>
           <button className="rounded-xl p-3 disabled:opacity-30" disabled={i === meses.length - 1} onClick={() => setIndice(i + 1)} aria-label="Próximo mês"><IconeDireita /></button>
@@ -71,7 +71,7 @@ export function TelaMensal() {
             if (!linhas.length) return null;
             return (
               <Cartao key={s.titulo} className="p-0" rotulo={s.titulo}>
-                <h3 className="px-4 pt-3 text-sm font-semibold uppercase tracking-wide text-marca">{s.titulo}</h3>
+                <h3 className="px-4 pt-3 text-[15px] font-semibold text-marca">{s.titulo}</h3>
                 <ul className="mt-1 divide-y divide-slate-100">
                   {linhas.map((l) => {
                     const f = filtroDaLinha(l, mes);
@@ -132,7 +132,7 @@ export function TelaMensal() {
 function SecaoTabela({ titulo, colunas, children }: { titulo: string; colunas: number; children: React.ReactNode }) {
   return (
     <>
-      <tr><td colSpan={colunas + 1} className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-marca">{titulo}</td></tr>
+      <tr><td colSpan={colunas + 1} className="px-3 pb-1 pt-4 text-[13px] font-semibold text-marca">{titulo}</td></tr>
       {children}
     </>
   );

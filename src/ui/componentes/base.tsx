@@ -12,28 +12,44 @@ export function Moeda({ centavos, className = '' }: { centavos: number; classNam
   return <span className={`numeros whitespace-nowrap ${cor} ${className}`}>{moeda(centavos, prefs.ocultarValores)}</span>;
 }
 
-/** Selo ▲▼ com a variação em R$ e %, verde quando a mudança é boa. */
-export function SeloVariacao({ v, subirEhBom, formato = 'moeda' }: { v: Variacao | null; subirEhBom: boolean; formato?: 'moeda' | 'percentual' }) {
+/**
+ * Selo ▲▼ com fundo claro: verde quando a mudança é boa, vermelho quando é
+ * ruim. "compacto" mostra só o % (ou o valor, quando não há %).
+ */
+export function SeloVariacao({ v, subirEhBom, formato = 'moeda', compacto = false }: {
+  v: Variacao | null; subirEhBom: boolean; formato?: 'moeda' | 'percentual'; compacto?: boolean;
+}) {
   const { prefs } = useApp();
   if (!v) return null;
-  if (v.delta === 0) return <span className="text-xs text-slate-500">= igual</span>;
+  const base = 'numeros inline-flex items-center gap-0.5 whitespace-nowrap rounded-full font-semibold';
+  const tam = compacto ? 'px-1.5 py-px text-[11px]' : 'px-2 py-0.5 text-xs';
+  if (v.delta === 0) return <span className={`${base} ${tam} bg-slate-100 text-slate-500`}>= igual</span>;
   const subiu = v.delta > 0;
   const bom = subiu === subirEhBom;
+  const valor = prefs.ocultarValores ? '' : moeda(Math.abs(v.delta));
+  const pct = v.pct === null ? '' : percentual(Math.abs(v.pct), 0);
   const texto =
     formato === 'percentual'
-      ? pontosPercentuais(v.delta)
-      : `${prefs.ocultarValores ? '' : `${subiu ? '+' : '−'}${moeda(Math.abs(v.delta))} `}${v.pct === null ? '' : `(${percentual(Math.abs(v.pct), 0)})`}`;
+      ? pontosPercentuais(v.delta).replace(/^[+−]/, '')
+      : compacto
+        ? pct || valor
+        : [valor, pct && (valor ? `(${pct})` : pct)].filter(Boolean).join(' ');
+  if (!texto) return null;
   return (
-    <span className={`numeros text-xs font-medium ${bom ? 'text-receita' : 'text-gasto'}`}>
+    <span className={`${base} ${tam} ${bom ? 'bg-receita/10 text-receita' : 'bg-gasto/10 text-gasto'}`}
+      aria-label={`${subiu ? 'subiu' : 'caiu'} ${texto} em relação ao período de comparação`}>
       {subiu ? '▲' : '▼'} {texto}
     </span>
   );
 }
 
+/** Cartão: fundo branco, cantos bem arredondados e borda fina (sem sombra). */
 export function Cartao({ children, className = '', aoTocar, rotulo }: { children: ReactNode; className?: string; aoTocar?: () => void; rotulo?: string }) {
-  const classes = `rounded-2xl bg-white p-4 shadow-sm ${className}`;
+  // Quem passa um padding próprio (ex.: p-0 numa lista) não leva o p-4 padrão.
+  const padding = /(^|\s)p-\S+/.test(className) ? '' : 'p-4 ';
+  const classes = `rounded-[18px] border border-slate-200 bg-white ${padding}${className}`;
   return aoTocar ? (
-    <button type="button" className={`${classes} text-left transition active:scale-[0.98] active:bg-slate-50`} onClick={aoTocar} aria-label={rotulo}>
+    <button type="button" className={`${classes} text-left transition active:scale-[0.99] active:bg-slate-50`} onClick={aoTocar} aria-label={rotulo}>
       {children}
     </button>
   ) : (
@@ -41,12 +57,29 @@ export function Cartao({ children, className = '', aoTocar, rotulo }: { children
   );
 }
 
+/** Título de seção, em letras normais (sem caixa-alta). */
 export function TituloSecao({ children, acao }: { children: ReactNode; acao?: ReactNode }) {
   return (
-    <div className="mb-2 flex items-center justify-between">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{children}</h2>
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <h2 className="text-[15px] font-semibold text-slate-800">{children}</h2>
       {acao}
     </div>
+  );
+}
+
+/** Número em destaque de uma tela (ex.: poupança, riqueza, total). */
+export function Destaque({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <p className={`mt-0.5 text-[2rem] leading-tight font-bold tracking-tight ${className}`}>{children}</p>;
+}
+
+/** Legenda de gráfico fora do canvas: quadradinho colorido + nome. */
+export function Legenda({ itens }: { itens: { cor: string; nome: string }[] }) {
+  return (
+    <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500" aria-hidden="true">
+      {itens.map((i) => (
+        <span key={i.nome} className="flex items-center gap-1"><i className="size-2.5 rounded-[3px]" style={{ background: i.cor }} />{i.nome}</span>
+      ))}
+    </p>
   );
 }
 

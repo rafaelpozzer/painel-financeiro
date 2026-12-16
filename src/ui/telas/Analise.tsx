@@ -8,11 +8,11 @@ import { Cartao, EstadoVazio } from '../componentes/base';
 import { useApp } from '../estado/AppEstado';
 import { moeda, percentual, pontosPercentuais } from '../formato';
 
-const ESTILO: Record<Severidade, { icone: string; cor: string; borda: string; nome: string }> = {
-  alerta: { icone: '⚠', cor: 'text-gasto', borda: 'border-l-gasto', nome: 'Alerta' },
-  atencao: { icone: '●', cor: 'text-amber-600', borda: 'border-l-amber-500', nome: 'Atenção' },
-  positivo: { icone: '✓', cor: 'text-receita', borda: 'border-l-receita', nome: 'Positivo' },
-  info: { icone: 'i', cor: 'text-investido', borda: 'border-l-investido', nome: 'Informação' },
+const ESTILO: Record<Severidade, { icone: string; cor: string; fundo: string; nome: string }> = {
+  alerta: { icone: '!', cor: 'text-gasto', fundo: 'bg-gasto/10 text-gasto', nome: 'Alerta' },
+  atencao: { icone: '●', cor: 'text-amber-700', fundo: 'bg-amber-50 text-amber-600', nome: 'Atenção' },
+  positivo: { icone: '✓', cor: 'text-receita', fundo: 'bg-receita/10 text-receita', nome: 'Positivo' },
+  info: { icone: 'i', cor: 'text-investido', fundo: 'bg-investido/10 text-investido', nome: 'Informação' },
 };
 
 const NUM = (casas: number) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
@@ -38,21 +38,21 @@ function CardInsight({ insight }: { insight: Insight }) {
   const { prefs, abrirLancamentos } = useApp();
   const e = ESTILO[insight.severidade];
   return (
-    <Cartao className={`border-l-4 ${e.borda}`} rotulo={insight.titulo}>
+    <Cartao rotulo={insight.titulo}>
       <div className="flex items-start justify-between gap-3">
-        <h2 className="flex items-start gap-2 font-semibold leading-snug">
-          <span className={`${e.cor} w-4 shrink-0 text-center`} aria-label={e.nome}>{e.icone}</span>
-          {insight.titulo}
+        <h2 className="flex items-start gap-2.5 text-[15px] font-semibold leading-snug">
+          <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${e.fundo}`} aria-label={e.nome}>{e.icone}</span>
+          <span className="pt-0.5">{insight.titulo}</span>
         </h2>
         {insight.destaque && (
-          <span className={`shrink-0 text-right text-sm ${e.cor}`}><Texto trechos={insight.destaque} ocultar={prefs.ocultarValores} /></span>
+          <span className={`shrink-0 pt-0.5 text-right text-sm font-semibold ${e.cor}`}><Texto trechos={insight.destaque} ocultar={prefs.ocultarValores} /></span>
         )}
       </div>
-      <p className="mt-1.5 pl-6 text-sm text-slate-600">
+      <p className="mt-1.5 pl-[2.375rem] text-sm text-slate-600">
         <Texto trechos={insight.texto} ocultar={prefs.ocultarValores} />
       </p>
       {insight.filtro && (
-        <button className="mt-2 min-h-9 pl-6 text-sm font-medium text-marca" onClick={() => abrirLancamentos(insight.filtro!)}>
+        <button className="mt-2 min-h-9 pl-[2.375rem] text-sm font-medium text-marca" onClick={() => abrirLancamentos(insight.filtro!)}>
           Ver lançamentos ›
         </button>
       )}

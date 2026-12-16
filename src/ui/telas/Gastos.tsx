@@ -7,12 +7,13 @@ import type { Chave } from '../../data/tipos';
 import { distribuicaoDoTipo, distribuicaoPorTipo, nomeDoTipo, rankingCategorias } from '../../metrics/categorias';
 import { totaisDoPeriodo } from '../../metrics/totais';
 import { Cartao, Chip, EstadoVazio, Moeda, SeloVariacao, TituloSecao } from '../componentes/base';
-import { CORES, Grafico, type OpcoesGrafico } from '../componentes/Grafico';
+import { CORES, Grafico, useCorDoGrafico, type OpcoesGrafico } from '../componentes/Grafico';
 import { TituloComVoltar } from '../componentes/Voltar';
 import { useApp } from '../estado/AppEstado';
 import { moeda, percentual } from '../formato';
 
 export function TelaGastos() {
+  const corDoGrafico = useCorDoGrafico();
   const { base, periodo, periodoComparacao, prefs, abrirLancamentos } = useApp();
   const oc = prefs.ocultarValores;
   const [tipo, setTipo] = useState<Chave | null>(null);
@@ -63,7 +64,7 @@ export function TelaGastos() {
             }} />
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
             <span className="text-xs text-slate-500">Total</span>
-            <Moeda centavos={totalMostrado} className="font-semibold" />
+            <Moeda centavos={totalMostrado} className="font-bold" />
           </div>
         </div>
         <ul className="mt-2 space-y-1">
@@ -71,7 +72,7 @@ export function TelaGastos() {
             <li key={f.chave}>
               <button className="flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-sm active:bg-slate-100"
                 onClick={() => (tipo ? abrirLancamentos({ periodo, categorias: [f.chave] }) : setTipo(f.chave))}>
-                <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: CORES.serie[i % CORES.serie.length] }} />
+                <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: corDoGrafico(CORES.serie[i % CORES.serie.length]!) }} />
                 <span className="min-w-0 flex-1 truncate">{f.nome}</span>
                 <span className="numeros text-xs text-slate-500">{percentual(f.participacao)}</span>
                 <Moeda centavos={f.valor} className="w-28 text-right" />
@@ -98,8 +99,8 @@ export function TelaGastos() {
                   <span className="block text-xs text-slate-500">{nomeDoTipo(base!, item.tipoChave)} · {percentual(item.participacao)} dos gastos</span>
                 </span>
                 <span className="flex flex-col items-end">
-                  <Moeda centavos={item.valor} className="text-sm font-medium" />
-                  <SeloVariacao v={item.variacao} subirEhBom={false} />
+                  <Moeda centavos={item.valor} className="text-[15px] font-semibold" />
+                  <SeloVariacao v={item.variacao} subirEhBom={false} compacto />
                 </span>
               </button>
             </li>

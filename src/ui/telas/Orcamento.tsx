@@ -17,6 +17,8 @@ import { useApp } from '../estado/AppEstado';
 import { centavosParaCampo, fracaoParaCampo, lerPercentualDigitado, lerReaisDigitados, moeda, percentual } from '../formato';
 
 const COR_STATUS: Record<StatusOrcamento, string> = { ok: 'bg-receita', atencao: 'bg-amber-500', estourado: 'bg-gasto' };
+/** Selo do status: fundo claro e texto na cor (como os selos do Resumo). */
+const SELO_STATUS: Record<StatusOrcamento, string> = { ok: 'bg-receita/10 text-receita', atencao: 'bg-amber-50 text-amber-700', estourado: 'bg-gasto/10 text-gasto' };
 const NOME_STATUS: Record<StatusOrcamento, string> = { ok: 'No limite', atencao: 'Atenção', estourado: 'Estourou' };
 
 function Barra({ usado, status, projecao }: { usado: number | null; status: StatusOrcamento; projecao?: number | null }) {
@@ -59,7 +61,7 @@ export function TelaOrcamento() {
     <div className="space-y-4">
       <TituloComVoltar titulo="Orçamento" />
 
-      <div className="flex items-center justify-between rounded-2xl bg-white p-1 shadow-sm">
+      <div className="flex items-center justify-between rounded-[18px] border border-slate-200 bg-white p-1">
         <button className="rounded-xl p-3 disabled:opacity-30" disabled={i === 0} onClick={() => setIndice(i - 1)} aria-label="Mês anterior"><IconeEsquerda /></button>
         <span className="inline-block font-semibold first-letter:uppercase">{rotuloMesLongo(mes)}</span>
         <button className="rounded-xl p-3 disabled:opacity-30" disabled={i === meses.length - 1} onClick={() => setIndice(i + 1)} aria-label="Próximo mês"><IconeDireita /></button>
@@ -101,7 +103,7 @@ export function TelaOrcamento() {
                     <p className="font-medium">{item.nome} <span className="text-xs font-normal text-slate-500">· meta {percentual(item.percentual, 0)}</span></p>
                     <p className="text-sm text-slate-600"><Moeda centavos={item.realizado} /> de <Moeda centavos={item.planejado} /></p>
                   </div>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-sobre ${COR_STATUS[item.status]}`}>{NOME_STATUS[item.status]}</span>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${SELO_STATUS[item.status]}`}>{NOME_STATUS[item.status]}</span>
                 </div>
                 <Barra usado={item.usado} status={item.status} projecao={item.projecao !== null && item.planejado > 0 ? item.projecao / item.planejado : null} />
                 <p className="mt-1.5 text-xs text-slate-500">

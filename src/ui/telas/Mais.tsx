@@ -55,7 +55,7 @@ export function TelaMais() {
       </Cartao>
 
       <Cartao className="p-0" rotulo="Organizar">
-        <p className="px-4 pt-3 text-xs font-semibold uppercase text-slate-500">Organizar</p>
+        <p className="px-4 pt-3.5 text-[15px] font-semibold text-slate-800">Organizar</p>
         <ul className="divide-y divide-slate-100">
           {ORGANIZAR.map((o) => (
             <li key={o.chave}>
