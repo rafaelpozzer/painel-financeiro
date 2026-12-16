@@ -134,3 +134,46 @@ export function resumoPatrimonio(base: Base): ResumoPatrimonio | null {
     rendimentoEstimado: ev.reduce((s, e) => s + e.rendimentoEstimado, 0),
   };
 }
+
+/**
+ * Resumo dentro de um intervalo de meses (o período escolhido no topo):
+ * parte da riqueza do último mês com dado ANTES do período (ou do primeiro
+ * dentro dele) e vai até o último mês com dado dentro do período.
+ */
+export function resumoPatrimonioNoPeriodo(base: Base, mesInicio: string, mesFim: string): ResumoPatrimonio | null {
+  const atual = riquezaAtual(base, mesFim);
+  const antes = riquezaAtual(base, somarMeses(mesInicio, -1));
+  const primeiroDentro = base.patrimonio.find((s) => s.riquezaCentavos !== null && s.mes >= mesInicio && s.mes <= mesFim);
+  const inicio = antes ?? (primeiroDentro ? { mes: primeiroDentro.mes, riqueza: primeiroDentro.riquezaCentavos! } : null);
+  if (!atual || !inicio || atual.mes < mesInicio) return null;
+  const ev = evolucaoPatrimonio(base).filter((e) => e.mes > inicio.mes && e.mes <= atual.mes);
+  return {
+    inicio,
+    atual,
+    crescimento: atual.riqueza - inicio.riqueza,
+    aportes: ev.reduce((s, e) => s + e.aportes, 0),
+    poupanca: ev.reduce((s, e) => s + e.poupanca, 0),
+    rendimentoEstimado: ev.reduce((s, e) => s + e.rendimentoEstimado, 0),
+  };
+}
+
+export interface FatiaConta {
+  chave: Chave;
+  nome: string;
+  moeda: 'BRL' | 'USD';
+  /** Em R$ (dólar convertido pela cotação da linha). */
+  valor: number;
+  participacao: number | null;
+}
+
+/** Onde o dinheiro está: saldo de cada conta no último mês com dado (até `ateMes`). */
+export function composicaoPatrimonio(base: Base, ateMes?: string): { mes: string; contas: FatiaConta[] } | null {
+  const ponto = seriePatrimonio(base).filter((p) => p.riqueza !== null && (!ateMes || p.mes <= ateMes)).at(-1);
+  if (!ponto) return null;
+  const contas = base.contas
+    .map((c) => ({ chave: c.chave, nome: c.nome, moeda: c.moeda, valor: ponto.porConta[c.chave] ?? 0 }))
+    .filter((c) => c.valor !== 0)
+    .map((c) => ({ ...c, participacao: razao(c.valor, ponto.riqueza!) }))
+    .sort((a, b) => b.valor - a.valor);
+  return { mes: ponto.mes, contas };
+}

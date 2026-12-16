@@ -5,6 +5,10 @@ import { BotaoDemo, BotaoImportar, FolhaResumoImportacao } from './componentes/I
 import { EstadoVazio } from './componentes/base';
 import { useApp } from './estado/AppEstado';
 import { TelaEntrada } from './telas/Entrada';
+import { TelaGastos } from './telas/Gastos';
+import { TelaOrcamento } from './telas/Orcamento';
+import { TelaPatrimonio } from './telas/Patrimonio';
+import { TelaReceitas } from './telas/Receitas';
 import { TelaMais } from './telas/Mais';
 import { TelaMensal } from './telas/Mensal';
 import { TelaResumo } from './telas/Resumo';
@@ -43,12 +47,12 @@ export function App() {
     resumo: <TelaResumo />,
     entrada: <TelaEntrada />,
     mensal: <TelaMensal />,
-    patrimonio: <EmBreve nome="Patrimônio & Investimentos" fase={4} />,
+    patrimonio: <TelaPatrimonio />,
     analise: <EmBreve nome="Análise" fase={5} />,
     mais: <TelaMais />,
-    gastos: <EmBreve nome="Para onde vai o dinheiro" fase={4} />,
-    receitas: <EmBreve nome="Receitas" fase={4} />,
-    orcamento: <EmBreve nome="Orçamento" fase={4} />,
+    gastos: <TelaGastos />,
+    receitas: <TelaReceitas />,
+    orcamento: <TelaOrcamento />,
   }[tela];
 
   return (

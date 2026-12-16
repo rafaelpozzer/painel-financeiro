@@ -75,7 +75,7 @@ export interface ExecucaoOrcamento {
   mes: string;
   rendaReal: number;
   itens: ItemOrcamento[];
-  total: { planejado: number; realizado: number; restante: number; usado: number | null; projecao: number | null };
+  total: { planejado: number; realizado: number; restante: number; usado: number | null; projecao: number | null; status: StatusOrcamento };
   /** Fração do mês já passada (1 para meses fechados). */
   fracaoDoMes: number;
 }
@@ -133,6 +133,7 @@ export function execucaoOrcamento(base: Base, orc: Orcamento, mes: string, hoje:
       restante: planejado - realizado,
       usado: razao(realizado, planejado),
       projecao: projetar(realizado),
+      status: status(realizado, planejado),
     },
     fracaoDoMes,
   };

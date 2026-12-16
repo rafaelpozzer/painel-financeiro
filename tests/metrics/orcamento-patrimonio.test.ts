@@ -8,6 +8,8 @@ import {
   resumoPatrimonio,
   riquezaAtual,
   seriePatrimonio,
+  composicaoPatrimonio,
+  resumoPatrimonioNoPeriodo,
 } from '../../src/metrics/patrimonio';
 import { baseFalsa, basePequena, c } from './auxiliar';
 
@@ -55,6 +57,7 @@ describe('orçamento', () => {
     const ex = execucaoOrcamento(base, ORC, '2026-12', '2026-12-16');
     expect(ex.total.planejado).toBe(c(4950 + 900 + 900));
     expect(ex.total.realizado).toBe(c(4800));
+    expect(ex.total.status).toBe('ok'); // 4.800 de 6.750 = 71%
   });
 
   it('edições do app vencem a planilha e são mantidas', () => {
@@ -120,6 +123,25 @@ describe('patrimônio', () => {
     // Hoje em abril: só fev e mar contam (gasto médio 2.000).
     expect(gastoMedioMensal(base, '2026-04-16')).toBe(c(2000));
     expect(mesesDeReserva(base, '2026-04-16')).toBeCloseTo(14.3);
+  });
+
+  it('resumo dentro do período escolhido', () => {
+    // Mar–abr: parte de fev (23.500, último antes do período) e vai a abr.
+    expect(resumoPatrimonioNoPeriodo(base, '2026-03', '2026-04')).toMatchObject({
+      inicio: { mes: '2026-02', riqueza: c(23500) },
+      atual: { mes: '2026-04', riqueza: c(28600) },
+      crescimento: c(5100), poupanca: c(4000), rendimentoEstimado: c(1100),
+    });
+    // Só janeiro: começa e termina no mesmo ponto.
+    expect(resumoPatrimonioNoPeriodo(base, '2026-01', '2026-01')).toMatchObject({ crescimento: 0 });
+    // Antes de existir patrimônio: nada.
+    expect(resumoPatrimonioNoPeriodo(base, '2025-01', '2025-06')).toBeNull();
+  });
+
+  it('composição por conta (dólar convertido)', () => {
+    const comp = composicaoPatrimonio(base, '2026-03')!;
+    expect(comp.mes).toBe('2026-02');
+    expect(comp.contas.map((x) => [x.chave, x.valor])).toEqual([['banco', c(23000)], ['exterior', c(500)]]);
   });
 
   it('resumo do período', () => {
