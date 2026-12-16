@@ -70,9 +70,10 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Guarda tudo, inclusive o leitor de planilhas (carregado sob demanda)
-        // e o modelo .xlsx usado no backup (funciona sem internet).
-        globPatterns: ['**/*.{js,css,html,png,svg,webmanifest,xlsx}'],
+        // Guarda tudo, inclusive o leitor de planilhas (carregado sob demanda),
+        // o leitor de PDF (pdf.js e o worker .mjs) e o modelo .xlsx usado no
+        // backup: tudo funciona sem internet.
+        globPatterns: ['**/*.{js,mjs,css,html,png,svg,webmanifest,xlsx}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         // Nada de cache em tempo de execução: o app não acessa a internet.

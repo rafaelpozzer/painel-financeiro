@@ -1,6 +1,7 @@
 // Tela Entrada: lista dos lançamentos com busca, filtros (folha inferior),
 // chips dos filtros ativos, ordenação, total filtrado, detalhes e CSV.
 // Botão "+" para lançar uma entrada nova; nos detalhes, corrigir ou apagar.
+// "Importar extrato": lê OFX/CSV/PDF do banco e abre a lista para conferir.
 import { useEffect, useMemo, useState } from 'react';
 import { gerarCsv } from '../../data/csv';
 import { CHAVE_SEM_CATEGORIA, SEM_CATEGORIA } from '../../data/normalizar';
@@ -19,6 +20,7 @@ import { descreverPeriodo } from '../../metrics/periodo';
 import { Botao, Cartao, Chip, EstadoVazio, Moeda } from '../componentes/base';
 import { BottomSheet } from '../componentes/BottomSheet';
 import { FormLancamento } from '../componentes/FormLancamento';
+import { BotaoImportarExtrato } from '../componentes/ImportarExtrato';
 import { IconeAdicionar, IconeBusca, IconeDownload, IconeEditar, IconeFiltro } from '../componentes/Icones';
 import { useApp } from '../estado/AppEstado';
 import { centavosParaCampo, dataBr, lerReaisDigitados, moeda } from '../formato';
@@ -85,6 +87,14 @@ export function TelaEntrada() {
 
   return (
     <div className="space-y-3">
+      <div>
+        <BotaoImportarExtrato className="w-full" />
+        {base!.lancamentos.length === 0 && (
+          <p className="mt-2 text-center text-xs text-slate-500">
+            Importe o extrato do banco (OFX, CSV ou PDF) ou toque no + para lançar à mão.
+          </p>
+        )}
+      </div>
       <div className="flex gap-2">
         <label className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3">
           <IconeBusca width={18} height={18} className="text-slate-400" />

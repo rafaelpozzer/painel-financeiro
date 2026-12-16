@@ -4,7 +4,8 @@ import { useMemo } from 'react';
 import { CHAVE_SEM_CATEGORIA } from '../../data/normalizar';
 import { periodoDeMeses, rotuloMesCurto } from '../../metrics/periodo';
 import { dadosResumo, type CardResumo } from '../../metrics/resumo';
-import { Cartao, EstadoVazio, Moeda, SeloVariacao, TituloSecao } from '../componentes/base';
+import { Botao, Cartao, EstadoVazio, Moeda, SeloVariacao, TituloSecao } from '../componentes/base';
+import { BotaoImportarExtrato } from '../componentes/ImportarExtrato';
 import { CORES, Grafico, type OpcoesGrafico } from '../componentes/Grafico';
 import { IconeAlerta } from '../componentes/Icones';
 import { LembreteBackup } from '../componentes/Backup';
@@ -12,7 +13,7 @@ import { useApp } from '../estado/AppEstado';
 import { moeda, moedaCompacta, percentual } from '../formato';
 
 export function TelaResumo() {
-  const { base, periodo, periodoComparacao, prefs, abrirLancamentos } = useApp();
+  const { base, periodo, periodoComparacao, prefs, abrirLancamentos, irPara } = useApp();
   const r = useMemo(() => dadosResumo(base!, periodo, periodoComparacao), [base, periodo, periodoComparacao]);
   const oc = prefs.ocultarValores;
 
@@ -43,6 +44,21 @@ export function TelaResumo() {
     }],
   }), [r, oc]);
 
+  // Começou do zero e ainda não lançou nada: mostra como começar.
+  if (base!.lancamentos.length === 0) {
+    return (
+      <EstadoVazio
+        titulo="Nenhum lançamento ainda"
+        texto="Importe o extrato do banco (OFX, CSV ou PDF) para trazer tudo de uma vez, ou lance seus gastos e receitas à mão."
+        acao={
+          <div className="flex w-64 flex-col gap-2">
+            <BotaoImportarExtrato variante="primario" className="w-full" />
+            <Botao variante="secundario" className="w-full" aoTocar={() => irPara('entrada')}>Lançar à mão</Botao>
+          </div>
+        }
+      />
+    );
+  }
   if (r.atual.quantidade === 0) {
     return <EstadoVazio titulo="Sem lançamentos neste período" texto="Escolha outro período no topo da tela." />;
   }

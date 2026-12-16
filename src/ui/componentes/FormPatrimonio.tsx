@@ -33,6 +33,7 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
   const [valores, setValores] = useState<Record<Chave, string>>({});
   const [cotacao, setCotacao] = useState('');
   const [existe, setExiste] = useState(false);
+  const [veioDoAnterior, setVeioDoAnterior] = useState(false);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [confirmarApagar, setConfirmarApagar] = useState(false);
@@ -48,6 +49,7 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
     setValores(Object.fromEntries(dados.contas.map((c) => [c.chave, paraCampo(s.saldos[c.chave])])));
     setCotacao(s.cotacao === null ? '' : String(s.cotacao).replace('.', ','));
     setExiste(s.existe);
+    setVeioDoAnterior(Object.values(s.saldos).some((v) => v !== null && v !== undefined));
     setErro('');
     setConfirmarApagar(false);
     // Só quando muda o mês ou abre (não a cada gravação): por isso "dados" fica de fora.
@@ -105,11 +107,15 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
 
   return (
     <BottomSheet aberto={aberto} titulo="Saldos do mês" aoFechar={aoFechar}
-      rodape={<Botao className="w-full" desativado={salvando} aoTocar={salvar}>{salvando ? 'Salvando…' : 'Salvar saldos'}</Botao>}>
+      rodape={contas.length ? <Botao className="w-full" desativado={salvando} aoTocar={salvar}>{salvando ? 'Salvando…' : 'Salvar saldos'}</Botao> : undefined}>
       {contas.length === 0 ? (
-        <p className="text-sm text-slate-600">
-          Não há contas cadastradas. As contas vêm do cabeçalho da aba Patrimônio da planilha: importe uma planilha com essa aba preenchida.
-        </p>
+        <div className="text-sm">
+          <p className="text-slate-600">
+            Ainda não há contas. Cadastre onde você guarda dinheiro (ex.: conta do banco, poupança, corretora, dinheiro
+            em casa) e depois informe o saldo de cada uma no fim do mês.
+          </p>
+          <NovaConta />
+        </div>
       ) : (
         <div className="space-y-4 text-sm">
           <div>
@@ -118,7 +124,9 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
             <p className="mt-1 text-xs text-slate-500">
               {existe
                 ? `Corrigindo os saldos de ${rotuloMesCurto(mes)}.`
-                : 'Mês ainda sem saldos: os campos vieram do último mês preenchido. Ajuste o que mudou.'}
+                : veioDoAnterior
+                  ? 'Mês ainda sem saldos: os campos vieram do último mês preenchido. Ajuste o que mudou.'
+                  : 'Mês ainda sem saldos.'}
             </p>
           </div>
 
@@ -153,6 +161,8 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
             </div>
           )}
 
+          <NovaConta />
+
           <div className="rounded-xl bg-slate-50 p-3">
             <p className="text-slate-500">Riqueza do mês</p>
             <p className="numeros text-xl font-semibold">{riqueza === null ? 'sem dado (contas em R$ zeradas)' : moeda(riqueza, prefs.ocultarValores)}</p>
@@ -178,5 +188,49 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
         </div>
       )}
     </BottomSheet>
+  );
+}
+
+/** Cadastro de uma conta nova (aparece no fim da lista de contas). */
+function NovaConta() {
+  const { criarConta } = useApp();
+  const [aberto, setAberto] = useState(false);
+  const [nome, setNome] = useState('');
+  const [moedaConta, setMoedaConta] = useState<'BRL' | 'USD'>('BRL');
+  const [erro, setErro] = useState<string | null>(null);
+  if (!aberto) {
+    return (
+      <button type="button" className="mt-3 min-h-11 w-full rounded-xl border border-dashed border-slate-300 text-sm font-medium text-marca" onClick={() => setAberto(true)}>
+        + Adicionar conta
+      </button>
+    );
+  }
+  const salvar = async () => {
+    setErro(null);
+    try {
+      await criarConta(nome, moedaConta);
+      setNome('');
+      setAberto(false);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não consegui criar a conta.');
+    }
+  };
+  return (
+    <div className="mt-3 space-y-2 rounded-xl border border-slate-200 p-3 text-sm">
+      <label className="block">
+        <span className="mb-1 block font-medium text-slate-600">Nome da conta</span>
+        <input className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3" autoFocus placeholder="ex.: Nubank, Poupança, Corretora"
+          value={nome} onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void salvar(); } }} />
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" className="size-4" checked={moedaConta === 'USD'} onChange={(e) => setMoedaConta(e.target.checked ? 'USD' : 'BRL')} />
+        Saldo em dólar (US$)
+      </label>
+      {erro && <p className="text-gasto" role="alert">{erro}</p>}
+      <div className="flex gap-2">
+        <Botao variante="secundario" className="flex-1" aoTocar={() => setAberto(false)}>Cancelar</Botao>
+        <Botao className="flex-1" aoTocar={salvar}>Criar conta</Botao>
+      </div>
+    </div>
   );
 }

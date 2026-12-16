@@ -6,8 +6,9 @@ visão mensal, para onde vai o dinheiro, receitas, orçamento, patrimônio e uma
 análise automática com insights.
 
 O app **substitui a planilha no dia a dia**: o histórico vem da planilha (uma
-importação) e, daí em diante, você lança as entradas e os saldos do patrimônio
-no próprio app. Todos os painéis e insights se atualizam na hora. Para ter uma
+importação) — ou você **começa do zero**, sem planilha — e, daí em diante, lança
+as entradas (à mão ou importando o **extrato do banco**) e os saldos do
+patrimônio no próprio app. Todos os painéis e insights se atualizam na hora. Para ter uma
 cópia fora do celular, o app exporta um backup no formato da planilha.
 
 ## Privacidade
@@ -31,9 +32,13 @@ cópia fora do celular, o app exporta um backup no formato da planilha.
 2. Instale:
    - Android (Chrome): menu ⋮ → **Instalar app** (ou "Adicionar à tela inicial").
    - iPhone (Safari): botão Compartilhar → **Adicionar à Tela de Início**.
-3. Toque em **Importar planilha** e escolha o `.xlsx`. Ele pode estar no
-   aparelho, no Google Drive, no OneDrive etc.; o seletor de arquivos do
-   celular mostra todos.
+3. No primeiro acesso, escolha:
+   - **Importar planilha**: escolha o `.xlsx` (no aparelho, Google Drive,
+     OneDrive etc.; o seletor de arquivos do celular mostra todos); ou
+   - **Começar do zero**: para quem nunca usou a planilha. O app já vem com as
+     categorias e as metas de orçamento do modelo (55% necessidades, 15%
+     investimentos, 10% longo prazo, 10% educação, 10% lazer). Informe a renda
+     em Orçamento → Definir renda e metas, e cadastre as contas em Patrimônio.
 4. Depois de importar, aparece um resumo com avisos, como linhas sem data ou
    fluxos que não estão cadastrados em "Descrição das despesas".
 5. No dia a dia:
@@ -41,11 +46,29 @@ cópia fora do celular, o app exporta um backup no formato da planilha.
      aparecem como atalhos) e observação. Marque *Estorno/ajuste* para um valor
      negativo. Dá para criar uma categoria nova dentro de um tipo de fluxo.
      **Salvar e outro** mantém a data para lançar vários seguidos.
+   - **Entrada → Importar extrato**: escolha o arquivo do banco — **OFX**
+     (o mais confiável; quase todo banco exporta), **CSV**, **PDF** ou a
+     planilha `.xlsx`/`.xls` do banco. Abre uma lista para conferir:
+     - cada linha já vem com uma categoria: a que você usou antes para a mesma
+       descrição ("UBER *TRIP 1234" e "Uber Trip 9876" contam como iguais) ou,
+       sem histórico, uma genérica marcada em amarelo ("Outros…");
+     - trocar a categoria de uma linha troca a das linhas iguais;
+     - a descrição do banco vira a observação (dá para editar);
+     - vêm **desmarcadas**: linhas que parecem já lançadas (mesmo valor, até 2
+       dias de diferença) e o **pagamento da fatura do cartão** (se você lança
+       as compras do cartão, contar o pagamento duplicaria o gasto);
+     - fatura de cartão em CSV/PDF: as compras viram saídas. Se o sinal vier
+       trocado, marque **Inverter entradas e saídas**;
+     - PDF é lido "de melhor esforço" (PDF não tem tabela de verdade): confira
+       antes. PDF com senha pede a senha, que não fica guardada. PDF escaneado
+       (foto) não é lido: use o OFX ou CSV.
+     Depois de adicionar, **Desfazer esta importação** tira tudo de volta.
    - Toque num lançamento → **Corrigir ou apagar** (vale também para os que
      vieram da planilha).
    - **Patrimônio → Atualizar saldos**: saldo de cada conta no fim do mês e a
      cotação do dólar. O formulário já vem com os saldos do último mês; toque
-     num mês da lista para corrigi-lo.
+     num mês da lista para corrigi-lo. **+ Adicionar conta** cria uma conta nova
+     (em R$ ou US$).
 6. **Backup**: Mais → **Baixar backup (.xlsx)** gera a sua planilha (com
    fórmulas, tabelas e gráficos) com todos os dados de hoje. Ela abre no Excel e
    guarda, numa aba oculta, a cópia completa do app. Importada de volta, o app
@@ -149,7 +172,10 @@ npm run dev
 
 ```
 src/data/      leitura da planilha (SheetJS), normalização, IndexedDB, CSV,
-               edição no app e mescla (edicao.ts), backup .xlsx (exportarPlanilha.ts)
+               edição no app e mescla (edicao.ts), backup .xlsx (exportarPlanilha.ts),
+               dados do "começar do zero" (modeloInicial.ts)
+src/data/extrato/  extrato do banco: OFX, CSV, PDF (pdf.js) e a conferência
+               (sugestão de categoria, repetidas, fatura) — conciliar.ts
 src/metrics/   todas as contas (funções puras, testadas)
 src/insights/  regras da tela Análise (uma função por regra)
 src/ui/        telas e componentes React — só exibem, não calculam
@@ -201,4 +227,5 @@ próxima vez que for aberto com internet.
 
 Vite, React, TypeScript, Tailwind CSS, Apache ECharts, vite-plugin-pwa,
 SheetJS (do CDN oficial cdn.sheetjs.com, baixado na instalação e embutido no
-build) e Vitest.
+build), pdf.js (`pdfjs-dist`, para ler extratos em PDF; embutido no build e só
+carregado quando você escolhe um PDF) e Vitest.

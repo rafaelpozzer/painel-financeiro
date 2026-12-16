@@ -23,6 +23,7 @@ import {
   salvarDados,
 } from '../../data/db';
 import * as edicao from '../../data/edicao';
+import { dadosIniciais } from '../../data/modeloInicial';
 import type { DadosLancamento, ResumoMescla } from '../../data/edicao';
 import type { Chave, DadosApp, DadosImportados, ResumoImportacao } from '../../data/tipos';
 import type { FiltroLancamentos } from '../../metrics/filtros';
@@ -101,6 +102,12 @@ interface ValorContexto {
   apagarPatrimonio: (mes: string) => Promise<void>;
   /** Marca que um backup acabou de ser exportado. */
   registrarBackup: () => Promise<void>;
+  /** Primeiro acesso sem planilha: cria categorias e metas do modelo, sem lançamentos. */
+  comecarDoZero: () => Promise<void>;
+  /** Adiciona vários lançamentos de uma vez (extrato). Devolve os ids (para desfazer). */
+  adicionarLancamentos: (lista: DadosLancamento[]) => Promise<string[]>;
+  /** Cria uma conta no patrimônio. */
+  criarConta: (nome: string, moeda: 'BRL' | 'USD') => Promise<void>;
 }
 
 const Contexto = createContext<ValorContexto | null>(null);
@@ -353,6 +360,19 @@ export function ProvedorApp({ children }: { children: ReactNode }) {
     [setDados, protegerArmazenamento],
   );
 
+  const comecarDoZero = useCallback(async () => {
+    if (erroCarregarRef.current) throw new Error('Os dados guardados não puderam ser lidos. Recarregue o app.');
+    await enfileirar(async () => {
+      if (dadosRef.current) return; // já tem dados (ex.: outra janela): não apaga nada
+      const novos = dadosIniciais(new Date().toISOString());
+      await salvarDados(novos);
+      setDados(novos);
+    });
+    avisarOutrasJanelas();
+    protegerArmazenamento();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setDados, protegerArmazenamento]);
+
   const apagarDados = useCallback(async () => {
     await enfileirar(() => apagarTudo());
     avisarOutrasJanelas(); // as outras janelas releem e ficam vazias também
@@ -401,6 +421,17 @@ export function ProvedorApp({ children }: { children: ReactNode }) {
     salvarPatrimonio: (mes, saldos, cot) => alterar((x, agora) => edicao.salvarPatrimonio(x, mes, saldos, cot, agora)),
     apagarPatrimonio: (mes) => alterar((x, agora) => edicao.apagarPatrimonio(x, mes, agora)),
     registrarBackup: () => alterar((x, agora) => ({ ...x, ultimoBackup: agora })),
+    comecarDoZero,
+    adicionarLancamentos: async (lista) => {
+      let ids: string[] = [];
+      await alterar((x, agora) => {
+        const r = edicao.adicionarLancamentos(x, lista, agora);
+        ids = r.ids;
+        return r.dados;
+      });
+      return ids;
+    },
+    criarConta: (nome, moeda) => alterar((x, agora) => edicao.criarConta(x, nome, moeda, agora)),
   };
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

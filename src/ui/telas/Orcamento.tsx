@@ -68,6 +68,10 @@ export function TelaOrcamento() {
       {!orc || !ex || ex.itens.length === 0 ? (
         <EstadoVazio titulo="Sem metas de orçamento" texto="Não encontrei a aba Orçamento na planilha. Você pode definir as metas aqui."
           acao={<Botao aoTocar={() => setEditando(true)}>Definir metas</Botao>} />
+      ) : ex.rendaReal <= 0 ? (
+        // Começou do zero (ou renda prevista 0): sem renda, todo gasto pareceria "estourado".
+        <EstadoVazio titulo="Informe sua renda prevista" texto="O orçamento divide a sua renda mensal entre os tipos de gasto (ex.: 55% necessidades, 10% lazer). Diga quanto você recebe por mês para ver quanto pode gastar em cada um."
+          acao={<Botao aoTocar={() => setEditando(true)}>Definir renda e metas</Botao>} />
       ) : (
         <>
           <Cartao rotulo="Total do orçamento">
@@ -117,7 +121,7 @@ export function TelaOrcamento() {
       <Cartao rotulo="Metas">
         <TituloSecao>Metas</TituloSecao>
         <p className="text-sm text-slate-600">
-          {editado ? 'Você editou as metas neste aparelho.' : 'Metas lidas da aba Orçamento da planilha.'}
+          {editado ? 'Você editou as metas neste aparelho.' : 'Metas da planilha (aba Orçamento) ou do modelo padrão, se você começou do zero.'}
         </p>
         <div className="mt-3 flex flex-col gap-2">
           <Botao variante="secundario" aoTocar={() => setEditando(true)}>Editar metas</Botao>

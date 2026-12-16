@@ -458,6 +458,38 @@ export function salvarLancamento(
   return { ...dados, lancamentos: ordenar(reclassificar(lancamentos, dados.categorias)), alteradoEm: agora };
 }
 
+/**
+ * Adiciona vários lançamentos de uma vez (ex.: vindos de um extrato).
+ * Confere todos antes: se um tiver problema, nada é adicionado.
+ * Devolve os dados novos e os ids criados (para "Desfazer").
+ */
+export function adicionarLancamentos(
+  dados: DadosApp,
+  lista: readonly DadosLancamento[],
+  agora: string,
+  prefixoId = `A-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+): { dados: DadosApp; ids: string[] } {
+  lista.forEach((d, i) => {
+    const erros = validarLancamento({ ...d, valorCentavos: Math.round(d.valorCentavos) }, dados.categorias);
+    if (erros.length) throw new Error(`Linha ${i + 1}: ${erros.join(' ')}`);
+  });
+  const novos: Lancamento[] = lista.map((d, i) => ({
+    id: `${prefixoId}-${i}`,
+    linha: 0,
+    data: d.data,
+    mes: mesDe(d.data),
+    valorCentavos: Math.round(d.valorCentavos),
+    fluxo: dados.categorias.find((c) => c.chave === chaveDe(d.fluxo))!.nome,
+    observacao: textoLimpo(d.observacao),
+    categoriaChave: null,
+    tipoChave: CHAVE_SEM_CATEGORIA,
+    classificacao: 'Sem categoria',
+  }));
+  if (!novos.length) return { dados, ids: [] };
+  const lancamentos = ordenar(reclassificar([...dados.lancamentos, ...novos], dados.categorias));
+  return { dados: { ...dados, lancamentos, alteradoEm: agora }, ids: novos.map((l) => l.id) };
+}
+
 /** Apaga um lançamento. Se veio da planilha, a reimportação não o traz de volta. */
 export function apagarLancamento(dados: DadosApp, id: string, agora: string): DadosApp {
   const alvo = dados.lancamentos.find((l) => l.id === id);
@@ -552,6 +584,16 @@ export function salvarPatrimonio(
 export function apagarPatrimonio(dados: DadosApp, mes: string, agora: string): DadosApp {
   const mesesIgnorados = [...new Set([...(dados.mesesIgnorados ?? []), mes])].sort();
   return { ...dados, patrimonio: dados.patrimonio.filter((s) => s.mes !== mes), mesesIgnorados, alteradoEm: agora };
+}
+
+/** Cria uma conta nova no patrimônio (ex.: "Nubank", "Tesouro Direto", "Conta nos EUA"). */
+export function criarConta(dados: DadosApp, nome: string, moeda: 'BRL' | 'USD', agora: string): DadosApp {
+  const limpo = textoLimpo(nome);
+  if (!limpo) throw new Error('Informe o nome da conta.');
+  const chave = chaveDe(limpo);
+  if (dados.contas.some((c) => c.chave === chave)) throw new Error(`Já existe a conta "${limpo}".`);
+  const conta = { chave, nome: limpo, moeda, ordem: dados.contas.length };
+  return { ...dados, contas: [...dados.contas, conta], alteradoEm: agora };
 }
 
 /**
