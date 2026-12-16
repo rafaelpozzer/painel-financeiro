@@ -23,4 +23,6 @@ export const IconeFiltro = (p: P) => base(p, <path d="M3 5h18l-7 8v6l-4 2v-8L3 5
 export const IconeBusca = (p: P) => base(p, <><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></>);
 export const IconeDownload = (p: P) => base(p, <><path d="M12 3v12M7 10l5 5 5-5" /><path d="M5 21h14" /></>);
 export const IconeUpload = (p: P) => base(p, <><path d="M12 21V9M7 14l5-5 5 5" /><path d="M5 3h14" /></>);
+export const IconeAdicionar = (p: P) => base(p, <path d="M12 5v14M5 12h14" />);
+export const IconeEditar = (p: P) => base(p, <><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></>);
 export const IconeAlerta = (p: P) => base(p, <><path d="M12 3l10 18H2L12 3z" /><path d="M12 10v5M12 18h.01" /></>);

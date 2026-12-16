@@ -1,5 +1,6 @@
 // Tela Entrada: lista dos lançamentos com busca, filtros (folha inferior),
 // chips dos filtros ativos, ordenação, total filtrado, detalhes e CSV.
+// Botão "+" para lançar uma entrada nova; nos detalhes, corrigir ou apagar.
 import { useMemo, useState } from 'react';
 import { gerarCsv } from '../../data/csv';
 import { CHAVE_SEM_CATEGORIA, SEM_CATEGORIA } from '../../data/normalizar';
@@ -17,7 +18,8 @@ import {
 import { descreverPeriodo } from '../../metrics/periodo';
 import { Botao, Cartao, Chip, EstadoVazio, Moeda } from '../componentes/base';
 import { BottomSheet } from '../componentes/BottomSheet';
-import { IconeBusca, IconeDownload, IconeFiltro } from '../componentes/Icones';
+import { FormLancamento } from '../componentes/FormLancamento';
+import { IconeAdicionar, IconeBusca, IconeDownload, IconeEditar, IconeFiltro } from '../componentes/Icones';
 import { useApp } from '../estado/AppEstado';
 import { dataBr, lerReaisDigitados, moeda } from '../formato';
 
@@ -43,6 +45,8 @@ export function TelaEntrada() {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [detalhe, setDetalhe] = useState<Lancamento | null>(null);
   const [limite, setLimite] = useState(POR_PAGINA);
+  // Formulário: aberto para um novo (null) ou para corrigir um lançamento.
+  const [form, setForm] = useState<{ editando: Lancamento | null } | null>(null);
 
   // O período do drill-down (se houver) vence o período global.
   const periodoEfetivo = filtro.periodo ?? periodo;
@@ -154,7 +158,10 @@ export function TelaEntrada() {
 
       <FolhaFiltros aberto={filtrosAbertos} aoFechar={() => setFiltrosAbertos(false)} filtro={filtro} mudar={mudar} />
 
-      <BottomSheet aberto={detalhe !== null} titulo="Lançamento" aoFechar={() => setDetalhe(null)}>
+      <BottomSheet aberto={detalhe !== null} titulo="Lançamento" aoFechar={() => setDetalhe(null)}
+        rodape={<Botao variante="secundario" className="w-full" aoTocar={() => { setForm({ editando: detalhe }); setDetalhe(null); }}>
+          <IconeEditar width={18} height={18} /> Corrigir ou apagar
+        </Botao>}>
         {detalhe && (
           <dl className="space-y-3 text-sm">
             <div><dt className="text-slate-500">Valor</dt><dd className="text-2xl font-semibold"><Moeda centavos={detalhe.valorCentavos} /></dd></div>
@@ -165,7 +172,7 @@ export function TelaEntrada() {
               ['Tipo de fluxo', nomeDoTipo(base!, detalhe.tipoChave)],
               ['Classificação', detalhe.classificacao],
               ['Observação', detalhe.observacao || '—'],
-              ['Linha na planilha', `Entrada, linha ${detalhe.linha}`],
+              ['Origem', detalhe.linha ? `Planilha, aba Entrada, linha ${detalhe.linha}` : 'Lançado no app'],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4 border-b border-slate-100 pb-2">
                 <dt className="text-slate-500">{k}</dt><dd className="text-right font-medium">{v}</dd>
@@ -175,6 +182,17 @@ export function TelaEntrada() {
         )}
       </BottomSheet>
       {prefs.ocultarValores && <p className="text-center text-xs text-slate-400">Valores ocultos. Toque no olho no topo para mostrar.</p>}
+
+      {/* Espaço para o botão "+" não cobrir o último item. */}
+      <div className="h-16" aria-hidden="true" />
+      <button
+        className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex size-14 items-center justify-center rounded-full bg-marca text-sobre shadow-lg active:bg-teal-800 md:right-[max(1rem,calc(50vw-24rem+1rem))]"
+        aria-label="Novo lançamento"
+        onClick={() => setForm({ editando: null })}
+      >
+        <IconeAdicionar width={28} height={28} />
+      </button>
+      <FormLancamento aberto={form !== null} editando={form?.editando} aoFechar={() => setForm(null)} />
     </div>
   );
 }

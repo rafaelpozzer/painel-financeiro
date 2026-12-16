@@ -9,7 +9,7 @@
 // =============================================================================
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { abrirXlsx, fecharXlsx, forcarRecalculo, limparMetadados, orcamentoNoMesAtual } from './lib/xlsx-xml.ts';
+import { abrirXlsx, fecharXlsx, forcarRecalculo, limparMetadados, orcamentoNoMesAtual } from '../src/data/xlsx-xml.ts';
 
 const caminho = process.argv[2] ?? 'dados/ControleFinanceiro_VR.xlsx';
 

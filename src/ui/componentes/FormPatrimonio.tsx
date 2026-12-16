@@ -1,0 +1,152 @@
+// Folha para lançar (ou corrigir) os saldos de um mês, como uma linha da aba
+// Patrimônio: saldo de cada conta no fim do mês e a cotação do dólar.
+// A riqueza segue a regra da planilha (src/data/normalizar.ts → calcularRiqueza).
+import { useEffect, useMemo, useState } from 'react';
+import { saldosSugeridos } from '../../data/edicao';
+import { calcularRiqueza } from '../../data/normalizar';
+import type { Chave } from '../../data/tipos';
+import { rotuloMesCurto } from '../../metrics/periodo';
+import { useApp } from '../estado/AppEstado';
+import { lerReaisDigitados, moeda } from '../formato';
+import { Botao } from './base';
+import { BottomSheet } from './BottomSheet';
+
+/** Centavos → texto para o campo; null → vazio. */
+function paraCampo(centavos: number | null | undefined): string {
+  return centavos === null || centavos === undefined ? '' : (centavos / 100).toFixed(2).replace('.', ',');
+}
+
+/** "5,43" → 5.43 (cotação com mais casas que dinheiro). Vazio → null. */
+function lerCotacao(texto: string): number | null | undefined {
+  const t = texto.replace(/R\$|\s/g, '').replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boolean; aoFechar: () => void; mesInicial: string }) {
+  const { dados, prefs, salvarPatrimonio, apagarPatrimonio } = useApp();
+  const contas = dados?.contas ?? [];
+  const temDolar = contas.some((c) => c.moeda === 'USD');
+  const [mes, setMes] = useState(mesInicial);
+  const [valores, setValores] = useState<Record<Chave, string>>({});
+  const [cotacao, setCotacao] = useState('');
+  const [existe, setExiste] = useState(false);
+  const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [confirmarApagar, setConfirmarApagar] = useState(false);
+
+  useEffect(() => {
+    if (aberto) setMes(mesInicial);
+  }, [aberto, mesInicial]);
+
+  // Ao trocar de mês: carrega os saldos dele ou, se ainda não tem, os do último mês.
+  useEffect(() => {
+    if (!aberto || !dados || !/^\d{4}-\d{2}$/.test(mes)) return;
+    const s = saldosSugeridos(dados, mes);
+    setValores(Object.fromEntries(dados.contas.map((c) => [c.chave, paraCampo(s.saldos[c.chave])])));
+    setCotacao(s.cotacao === null ? '' : String(s.cotacao).replace('.', ','));
+    setExiste(s.existe);
+    setErro('');
+    setConfirmarApagar(false);
+    // Só quando muda o mês ou abre (não a cada gravação): por isso "dados" fica de fora.
+  }, [aberto, mes]);
+
+  // Converte o que foi digitado; guarda o nome das contas com valor inválido.
+  const lido = useMemo(() => {
+    const saldos: Record<Chave, number | null> = {};
+    const invalidos: string[] = [];
+    for (const c of contas) {
+      const v = lerReaisDigitados(valores[c.chave] ?? '');
+      if (v === undefined && (valores[c.chave] ?? '').trim() !== '') invalidos.push(c.nome);
+      saldos[c.chave] = v ?? null;
+    }
+    return { saldos, invalidos, cot: lerCotacao(cotacao) };
+  }, [contas, valores, cotacao]);
+  const riqueza = calcularRiqueza(contas, lido.saldos, lido.cot ?? null);
+
+  const salvar = async () => {
+    if (!/^\d{4}-\d{2}$/.test(mes)) return setErro('Escolha o mês.');
+    if (lido.invalidos.length) return setErro(`Valor inválido em: ${lido.invalidos.join(', ')}.`);
+    if (lido.cot === undefined || (lido.cot !== null && lido.cot <= 0)) return setErro('Cotação do dólar inválida (ex.: 5,43).');
+    const usd = contas.some((c) => c.moeda === 'USD' && (lido.saldos[c.chave] ?? 0) !== 0);
+    if (usd && lido.cot === null) return setErro('Informe a cotação do dólar para converter o saldo no exterior.');
+    setSalvando(true);
+    try {
+      await salvarPatrimonio(mes, lido.saldos, lido.cot);
+      aoFechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não consegui salvar.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const campo = 'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3';
+
+  return (
+    <BottomSheet aberto={aberto} titulo="Saldos do mês" aoFechar={aoFechar}
+      rodape={<Botao className="w-full" desativado={salvando} aoTocar={salvar}>{salvando ? 'Salvando…' : 'Salvar saldos'}</Botao>}>
+      {contas.length === 0 ? (
+        <p className="text-sm text-slate-600">
+          Não há contas cadastradas. As contas vêm do cabeçalho da aba Patrimônio da planilha: importe uma planilha com essa aba preenchida.
+        </p>
+      ) : (
+        <div className="space-y-4 text-sm">
+          <div>
+            <label htmlFor="pat-mes" className="mb-1 block font-medium text-slate-600">Mês</label>
+            <input id="pat-mes" type="month" className={campo} value={mes} onChange={(e) => setMes(e.target.value)} />
+            <p className="mt-1 text-xs text-slate-500">
+              {existe
+                ? `Corrigindo os saldos de ${rotuloMesCurto(mes)}.`
+                : 'Mês ainda sem saldos: os campos vieram do último mês preenchido. Ajuste o que mudou.'}
+            </p>
+          </div>
+
+          <p className="text-slate-500">Saldo de cada conta no fim do mês (deixe vazio se não tiver).</p>
+          {contas.map((c) => (
+            <div key={c.chave} className="flex items-center gap-3">
+              <label htmlFor={`pat-${c.chave}`} className="w-32 shrink-0 font-medium">
+                {c.nome}<span className="block text-xs font-normal text-slate-500">{c.moeda === 'USD' ? 'em US$' : 'em R$'}</span>
+              </label>
+              <input id={`pat-${c.chave}`} inputMode="decimal" autoComplete="off" placeholder="0,00" className={`${campo} numeros`}
+                value={valores[c.chave] ?? ''} onChange={(e) => setValores({ ...valores, [c.chave]: e.target.value })} />
+            </div>
+          ))}
+          {temDolar && (
+            <div className="flex items-center gap-3">
+              <label htmlFor="pat-cotacao" className="w-32 shrink-0 font-medium">
+                Cotação US$<span className="block text-xs font-normal text-slate-500">R$ por dólar</span>
+              </label>
+              <input id="pat-cotacao" inputMode="decimal" autoComplete="off" placeholder="ex.: 5,43" className={`${campo} numeros`}
+                value={cotacao} onChange={(e) => setCotacao(e.target.value)} />
+            </div>
+          )}
+
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">Riqueza do mês</p>
+            <p className="numeros text-xl font-semibold">{riqueza === null ? 'sem dado (contas em R$ zeradas)' : moeda(riqueza, prefs.ocultarValores)}</p>
+          </div>
+
+          {erro && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-gasto" role="alert">{erro}</p>}
+
+          {existe && (
+            <div className="border-t border-slate-200 pt-4">
+              {confirmarApagar ? (
+                <div className="space-y-2">
+                  <p className="text-slate-600">Apagar os saldos de {rotuloMesCurto(mes)}? O mês fica sem dado.</p>
+                  <div className="flex gap-2">
+                    <Botao variante="secundario" className="flex-1" aoTocar={() => setConfirmarApagar(false)}>Cancelar</Botao>
+                    <Botao variante="perigo" className="flex-1" aoTocar={async () => { await apagarPatrimonio(mes); aoFechar(); }}>Apagar</Botao>
+                  </div>
+                </div>
+              ) : (
+                <Botao variante="perigo" className="w-full" aoTocar={() => setConfirmarApagar(true)}>Apagar saldos deste mês</Botao>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </BottomSheet>
+  );
+}

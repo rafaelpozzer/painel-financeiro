@@ -1,0 +1,221 @@
+// Folha para lançar (ou corrigir) uma entrada, como uma linha nova da aba
+// Entrada da planilha: Data, Valor, Fluxo (categoria) e Observação.
+// Tipo de fluxo e Classificação vêm da categoria, como no Excel.
+// As contas e a gravação ficam em src/data/edicao.ts (via AppEstado).
+import { useEffect, useMemo, useState } from 'react';
+import { categoriasFrequentes, tiposDeFluxo, validarLancamento } from '../../data/edicao';
+import type { Lancamento } from '../../data/tipos';
+import { useApp } from '../estado/AppEstado';
+import { hojeIso, lerReaisDigitados } from '../formato';
+import { Botao, Chip } from './base';
+import { BottomSheet } from './BottomSheet';
+
+const NOVA = '__nova__';
+
+/** Centavos → texto para o campo ("1234,5" → "1234,50"), sem o sinal. */
+function paraCampo(centavos: number): string {
+  return (Math.abs(centavos) / 100).toFixed(2).replace('.', ',');
+}
+
+export function FormLancamento({ aberto, aoFechar, editando }: {
+  aberto: boolean;
+  aoFechar: () => void;
+  /** Lançamento a corrigir; sem ele, cria um novo. */
+  editando?: Lancamento | null;
+}) {
+  const { dados, salvarLancamento, apagarLancamento, criarCategoria } = useApp();
+  const [data, setData] = useState(hojeIso);
+  const [valor, setValor] = useState('');
+  const [estorno, setEstorno] = useState(false);
+  const [fluxo, setFluxo] = useState('');
+  const [observacao, setObservacao] = useState('');
+  const [novaNome, setNovaNome] = useState('');
+  const [novaTipo, setNovaTipo] = useState('');
+  const [erros, setErros] = useState<string[]>([]);
+  const [salvando, setSalvando] = useState(false);
+  const [confirmarApagar, setConfirmarApagar] = useState(false);
+  const [aviso, setAviso] = useState('');
+
+  const categorias = dados?.categorias ?? [];
+  const tipos = useMemo(() => tiposDeFluxo(categorias), [categorias]);
+  const frequentes = useMemo(() => (dados ? categoriasFrequentes(dados) : []), [dados]);
+
+  // Ao abrir: preenche com o lançamento editado ou limpa para um novo.
+  useEffect(() => {
+    if (!aberto) return;
+    setData(editando?.data ?? hojeIso());
+    setValor(editando ? paraCampo(editando.valorCentavos) : '');
+    setEstorno(editando ? editando.valorCentavos < 0 : false);
+    setFluxo(editando?.categoriaChave ? editando.fluxo : '');
+    setObservacao(editando?.observacao ?? '');
+    setNovaNome('');
+    setNovaTipo('');
+    setErros([]);
+    setConfirmarApagar(false);
+    setAviso('');
+  }, [aberto, editando]);
+
+  const criando = fluxo === NOVA;
+  const categoriaEscolhida = categorias.find((c) => c.nome === fluxo);
+
+  const salvar = async (outro: boolean) => {
+    const centavos = lerReaisDigitados(valor);
+    const valorFinal = centavos === undefined ? NaN : Math.abs(centavos) * (estorno ? -1 : 1);
+    const nomeFluxo = criando ? novaNome.trim() : fluxo;
+    const lista = criando
+      ? [
+          ...(!novaNome.trim() ? ['Informe o nome da nova categoria.'] : []),
+          ...(!novaTipo ? ['Escolha o tipo de fluxo da nova categoria.'] : []),
+          ...(categorias.some((c) => c.nome.toLowerCase() === novaNome.trim().toLowerCase()) ? [`Já existe a categoria "${novaNome.trim()}".`] : []),
+        ]
+      : [];
+    // Categoria nova: a checagem dela é a de cima; o resto (data, valor) é
+    // validado com uma categoria existente qualquer no lugar.
+    const fluxoParaValidar = criando ? (categorias[0]?.nome ?? '') : fluxo;
+    const todos = [...lista, ...validarLancamento({ data, valorCentavos: valorFinal, fluxo: fluxoParaValidar, observacao }, categorias)];
+    setErros(todos);
+    if (todos.length) return;
+
+    setSalvando(true);
+    try {
+      if (criando) await criarCategoria(nomeFluxo, novaTipo);
+      await salvarLancamento({ data, valorCentavos: valorFinal, fluxo: nomeFluxo, observacao }, editando?.id);
+      if (outro) {
+        // Mantém a data (costuma ser o mesmo dia) e limpa o resto.
+        setValor('');
+        setEstorno(false);
+        setFluxo(criando ? nomeFluxo : '');
+        setObservacao('');
+        setAviso('Lançamento salvo. Pode lançar o próximo.');
+      } else {
+        aoFechar();
+      }
+    } catch (e) {
+      setErros([e instanceof Error ? e.message : 'Não consegui salvar.']);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const apagar = async () => {
+    if (!editando) return;
+    setSalvando(true);
+    try {
+      await apagarLancamento(editando.id);
+      aoFechar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const campo = 'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3';
+
+  return (
+    <BottomSheet
+      aberto={aberto}
+      titulo={editando ? 'Corrigir lançamento' : 'Novo lançamento'}
+      aoFechar={aoFechar}
+      rodape={
+        <div className="flex gap-2">
+          {!editando && <Botao variante="secundario" className="flex-1" desativado={salvando} aoTocar={() => salvar(true)}>Salvar e outro</Botao>}
+          <Botao className="flex-1" desativado={salvando} aoTocar={() => salvar(false)}>{salvando ? 'Salvando…' : 'Salvar'}</Botao>
+        </div>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        {aviso && <p className="rounded-xl bg-emerald-50 p-3 text-emerald-800" role="status">{aviso}</p>}
+
+        <div>
+          <label htmlFor="lanc-valor" className="mb-1 block font-medium text-slate-600">Valor (R$)</label>
+          <input id="lanc-valor" inputMode="decimal" autoComplete="off" placeholder="0,00"
+            className={`${campo} numeros text-2xl font-semibold`} value={valor}
+            onChange={(e) => { setValor(e.target.value); setAviso(''); }} />
+          <label className="mt-2 flex items-center gap-2 text-slate-600">
+            <input type="checkbox" className="size-5" checked={estorno} onChange={(e) => setEstorno(e.target.checked)} />
+            Estorno/ajuste (entra negativo e reduz o total da categoria)
+          </label>
+        </div>
+
+        <div>
+          <p className="mb-1 font-medium text-slate-600">Categoria (Fluxo)</p>
+          {frequentes.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {frequentes.map((c) => (
+                <Chip key={c.chave} ativo={fluxo === c.nome} aoTocar={() => setFluxo(c.nome)}>{c.nome}</Chip>
+              ))}
+            </div>
+          )}
+          <select aria-label="Categoria" className={campo} value={fluxo} onChange={(e) => setFluxo(e.target.value)}>
+            <option value="">Escolha…</option>
+            {tipos.map((t) => (
+              <optgroup key={t.chave} label={t.nome}>
+                {categorias.filter((c) => c.tipoChave === t.chave).map((c) => <option key={c.chave} value={c.nome}>{c.nome}</option>)}
+              </optgroup>
+            ))}
+            <option value={NOVA}>+ Criar categoria nova…</option>
+          </select>
+          {categoriaEscolhida && (
+            <p className="mt-1 text-xs text-slate-500">{categoriaEscolhida.tipoNome} · {categoriaEscolhida.classificacao}</p>
+          )}
+          {editando && !editando.categoriaChave && !fluxo && (
+            <p className="mt-1 text-xs text-amber-700">Na planilha estava "{editando.fluxo || 'vazio'}", que não existe na lista. Escolha uma categoria.</p>
+          )}
+          {criando && (
+            <div className="mt-2 space-y-2 rounded-xl bg-slate-50 p-3">
+              <input aria-label="Nome da nova categoria" placeholder="Nome (ex.: Pet shop)" className={campo}
+                value={novaNome} onChange={(e) => setNovaNome(e.target.value)} />
+              <select aria-label="Tipo de fluxo da nova categoria" className={campo} value={novaTipo} onChange={(e) => setNovaTipo(e.target.value)}>
+                <option value="">Tipo de fluxo…</option>
+                {tipos.map((t) => <option key={t.chave} value={t.chave}>{t.nome} ({t.classificacao})</option>)}
+              </select>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="lanc-data" className="mb-1 block font-medium text-slate-600">Data</label>
+            <input id="lanc-data" type="date" className={campo} value={data} onChange={(e) => setData(e.target.value)} />
+          </div>
+          <div className="flex items-end gap-1">
+            <Botao variante="secundario" className="flex-1 px-2" aoTocar={() => setData(hojeIso())}>Hoje</Botao>
+            <Botao variante="secundario" className="flex-1 px-2" aoTocar={() => {
+              const d = new Date(); d.setDate(d.getDate() - 1);
+              const p = (n: number) => String(n).padStart(2, '0');
+              setData(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`);
+            }}>Ontem</Botao>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="lanc-obs" className="mb-1 block font-medium text-slate-600">Observação (opcional)</label>
+          <input id="lanc-obs" className={campo} placeholder="ex.: mercado do mês" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+        </div>
+
+        {erros.length > 0 && (
+          <ul className="space-y-1 rounded-xl border border-red-300 bg-red-50 p-3 text-gasto" role="alert">
+            {erros.map((e) => <li key={e}>{e}</li>)}
+          </ul>
+        )}
+
+        {editando && (
+          <div className="border-t border-slate-200 pt-4">
+            {confirmarApagar ? (
+              <div className="space-y-2">
+                <p className="text-slate-600">
+                  Apagar este lançamento?{editando.origem && ' Ele veio da planilha: reimportar a planilha não vai trazê-lo de volta.'}
+                </p>
+                <div className="flex gap-2">
+                  <Botao variante="secundario" className="flex-1" aoTocar={() => setConfirmarApagar(false)}>Cancelar</Botao>
+                  <Botao variante="perigo" className="flex-1" desativado={salvando} aoTocar={apagar}>Apagar</Botao>
+                </div>
+              </div>
+            ) : (
+              <Botao variante="perigo" className="w-full" aoTocar={() => setConfirmarApagar(true)}>Apagar lançamento</Botao>
+            )}
+          </div>
+        )}
+      </div>
+    </BottomSheet>
+  );
+}

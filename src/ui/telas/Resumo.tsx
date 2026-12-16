@@ -7,6 +7,7 @@ import { dadosResumo, type CardResumo } from '../../metrics/resumo';
 import { Cartao, EstadoVazio, Moeda, SeloVariacao, TituloSecao } from '../componentes/base';
 import { CORES, Grafico, type OpcoesGrafico } from '../componentes/Grafico';
 import { IconeAlerta } from '../componentes/Icones';
+import { LembreteBackup } from '../componentes/Backup';
 import { useApp } from '../estado/AppEstado';
 import { moeda, moedaCompacta, percentual } from '../formato';
 
@@ -48,6 +49,7 @@ export function TelaResumo() {
 
   return (
     <div className="space-y-4">
+      <LembreteBackup />
       <div className="grid grid-cols-2 gap-3">
         {r.cards.map((card) => (
           <Cartao key={card.chave} aoTocar={() => abrirCard(card)} rotulo={`${card.titulo}: ver lançamentos`}

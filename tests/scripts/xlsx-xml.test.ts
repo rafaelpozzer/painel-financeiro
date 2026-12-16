@@ -8,7 +8,7 @@ import {
   indiceColuna,
   lerXml,
   limparMetadados,
-} from '../../scripts/lib/xlsx-xml';
+} from '../../src/data/xlsx-xml';
 
 const ABA = (linhas: string) =>
   `<worksheet><cols><col min="3" max="3" style="87"/></cols><sheetData>${linhas}</sheetData><x/></worksheet>`;

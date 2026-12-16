@@ -400,6 +400,26 @@ const ROTULOS_MES = ['mês', 'mes', 'data', 'mês/ano', 'mes/ano'];
  * - Se as contas em R$ somam zero, o mês é "sem dado" (riqueza = null).
  * - A coluna "Riqueza" da planilha é ignorada (é fórmula); recalculamos.
  */
+/**
+ * Riqueza de um mês, com a regra da planilha:
+ * contas em R$ somadas + dólares × cotação; se as contas em R$ somam zero,
+ * o mês é "sem dado" (null), e não zero. Cotação vazia → exterior vale zero.
+ */
+export function calcularRiqueza(
+  contas: readonly ContaPatrimonio[],
+  saldosCentavos: Record<Chave, number | null>,
+  cotacaoUsd: number | null,
+): number | null {
+  let somaBrl = 0;
+  let usdCentavos = 0;
+  for (const conta of contas) {
+    const v = saldosCentavos[conta.chave] ?? 0;
+    if (conta.moeda === 'BRL') somaBrl += v;
+    else usdCentavos += v;
+  }
+  return somaBrl === 0 ? null : somaBrl + Math.round(usdCentavos * (cotacaoUsd ?? 0));
+}
+
 export function lerPatrimonio(matriz: Matriz, aba: string, avisos: Aviso[]): ResultadoPatrimonio {
   const cab = acharCabecalho(matriz, { cotacao: ['Cotação US$', 'Cotação', 'Cotacao US$'], riqueza: ['Riqueza'] });
   if (!cab) {
@@ -460,8 +480,6 @@ export function lerPatrimonio(matriz: Matriz, aba: string, avisos: Aviso[]): Res
     mesesVistos.add(mes);
 
     const saldosCentavos: Record<Chave, number | null> = {};
-    let somaBrl = 0;
-    let usdCentavos = 0;
     contas.forEach((conta, i) => {
       const v = lerCentavos(valoresLinha[i]);
       const saldo = v === null || Number.isNaN(v) ? null : v;
@@ -469,8 +487,6 @@ export function lerPatrimonio(matriz: Matriz, aba: string, avisos: Aviso[]): Res
         avisos.push({ tipo: 'patrimonio', aba, linha: linhaPlanilha, mensagem: `Valor inválido em "${conta.nome}". Considerei vazio.` });
       }
       saldosCentavos[conta.chave] = saldo;
-      if (conta.moeda === 'BRL') somaBrl += saldo ?? 0;
-      else usdCentavos += saldo ?? 0;
     });
 
     const cotBruta = celula(matriz, l, colCotacao);
@@ -483,7 +499,7 @@ export function lerPatrimonio(matriz: Matriz, aba: string, avisos: Aviso[]): Res
       mes,
       saldosCentavos,
       cotacaoUsd,
-      riquezaCentavos: somaBrl === 0 ? null : somaBrl + Math.round(usdCentavos * (cotacaoUsd ?? 0)),
+      riquezaCentavos: calcularRiqueza(contas, saldosCentavos, cotacaoUsd),
     });
   }
 

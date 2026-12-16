@@ -2,12 +2,12 @@
 // Armazenamento local (IndexedDB do navegador). Nada sai do aparelho.
 //
 // Um banco "painel-financeiro" com um único depósito chave → valor:
-// - "dados": tudo o que veio da última importação (substituído a cada import);
+// - "dados": os dados do app (planilha mesclada + o que foi lançado aqui);
 // - "prefs": preferências e metas editadas no app (sobrevivem à reimportação).
 // Usa a API nativa do navegador, sem bibliotecas.
 // =============================================================================
 
-import type { DadosImportados } from './tipos';
+import type { DadosApp, DadosImportados } from './tipos';
 
 const NOME_BANCO = 'painel-financeiro';
 const VERSAO = 1;
@@ -48,8 +48,9 @@ export async function gravarValor(chave: string, valor: unknown): Promise<void> 
   await operar('readwrite', (d) => d.put(valor, chave));
 }
 
-export const carregarDados = () => lerValor<DadosImportados>('dados');
-export const salvarDados = (dados: DadosImportados) => gravarValor('dados', dados);
+/** Pode vir no formato antigo (só importados): passe por edicao.migrar(). */
+export const carregarDados = () => lerValor<DadosImportados | DadosApp>('dados');
+export const salvarDados = (dados: DadosApp) => gravarValor('dados', dados);
 
 /** Apaga TODOS os dados do app neste aparelho (dados e preferências). */
 export function apagarTudo(): Promise<void> {

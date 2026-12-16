@@ -3,8 +3,9 @@
 //   meses de reserva;
 // - linha da riqueza (meses "sem dado" ficam em branco, não viram zero);
 // - onde o dinheiro está (por conta, dólar convertido pela cotação);
-// - tabela mês a mês: variação, aportes e rendimento estimado.
-import { useMemo } from 'react';
+// - tabela mês a mês: variação, aportes e rendimento estimado;
+// - botão para lançar/corrigir os saldos de um mês (toque num mês para corrigir).
+import { useMemo, useState } from 'react';
 import { mesDe } from '../../data/datas';
 import { MESES_MINIMOS_GRAFICO } from '../../metrics/resumo';
 import {
@@ -16,7 +17,9 @@ import {
   seriePatrimonio,
 } from '../../metrics/patrimonio';
 import { mesesDoPeriodo, periodoDeMeses, rotuloMesCurto } from '../../metrics/periodo';
-import { Cartao, EstadoVazio, Moeda, TituloSecao } from '../componentes/base';
+import { Botao, Cartao, EstadoVazio, Moeda, TituloSecao } from '../componentes/base';
+import { FormPatrimonio } from '../componentes/FormPatrimonio';
+import { IconeEditar } from '../componentes/Icones';
 import { CORES, Grafico, type OpcoesGrafico } from '../componentes/Grafico';
 import { useApp } from '../estado/AppEstado';
 import { moeda, moedaCompacta, percentual } from '../formato';
@@ -28,6 +31,9 @@ export function TelaPatrimonio() {
   const oc = prefs.ocultarValores;
   const meses = useMemo(() => mesesDoPeriodo(periodo), [periodo]);
   const [mesInicio, mesFim] = [meses[0]!, meses[meses.length - 1]!];
+  // Mês aberto no formulário de saldos (null = fechado).
+  const [mesEditando, setMesEditando] = useState<string | null>(null);
+  const form = <FormPatrimonio aberto={mesEditando !== null} mesInicial={mesEditando ?? mesDe(hoje)} aoFechar={() => setMesEditando(null)} />;
 
   const resumo = useMemo(() => resumoPatrimonioNoPeriodo(base!, mesInicio, mesFim), [base, mesInicio, mesFim]);
   const composicao = useMemo(() => composicaoPatrimonio(base!, mesFim), [base, mesFim]);
@@ -68,11 +74,20 @@ export function TelaPatrimonio() {
   }), [composicao, oc]);
 
   if (base!.patrimonio.every((s) => s.riquezaCentavos === null)) {
-    return <EstadoVazio titulo="Sem dados de patrimônio" texto="Preencha a aba Patrimônio da planilha (saldo de cada conta no fim do mês) e importe de novo." />;
+    return (
+      <>
+        <EstadoVazio titulo="Sem dados de patrimônio" texto="Lance o saldo de cada conta no fim do mês para acompanhar sua riqueza."
+          acao={<Botao aoTocar={() => setMesEditando(mesDe(hoje))}>Lançar saldos do mês</Botao>} />
+        {form}
+      </>
+    );
   }
 
   return (
     <div className="space-y-4">
+      <Botao className="w-full" aoTocar={() => setMesEditando(mesDe(hoje))}>
+        <IconeEditar width={18} height={18} /> Atualizar saldos de {rotuloMesCurto(mesDe(hoje))}
+      </Botao>
       <div className="grid grid-cols-2 gap-3">
         <Cartao className="col-span-2" rotulo="Riqueza">
           <p className="text-sm text-slate-500">Riqueza {resumo && `em ${rotuloMesCurto(resumo.atual.mes)}`}</p>
@@ -130,10 +145,11 @@ export function TelaPatrimonio() {
 
       {evolucao.length > 0 && (
         <Cartao className="p-0" rotulo="Mês a mês">
-          <div className="px-4 pt-4"><TituloSecao>Mês a mês</TituloSecao></div>
+          <div className="px-4 pt-4"><TituloSecao>Mês a mês</TituloSecao><p className="-mt-1 mb-1 text-xs text-slate-500">Toque num mês para corrigir os saldos.</p></div>
           <ul className="divide-y divide-slate-100 text-sm">
             {evolucao.map((e) => (
-              <li key={e.mes} className="px-4 py-2.5">
+              <li key={e.mes}>
+                <button className="block w-full px-4 py-2.5 text-left active:bg-slate-50" onClick={() => setMesEditando(e.mes)} aria-label={`Corrigir saldos de ${rotuloMesCurto(e.mes)}`}>
                 <div className="flex justify-between">
                   <span className="font-medium">{rotuloMesCurto(e.mes)}{e.meses > 1 && <span className="text-xs font-normal text-slate-500"> (desde {rotuloMesCurto(e.mesAnterior)})</span>}</span>
                   <Moeda centavos={e.variacao} className={`font-medium ${e.variacao >= 0 ? 'text-receita' : ''}`} />
@@ -142,12 +158,16 @@ export function TelaPatrimonio() {
                   <span>Aportes {moeda(e.aportes, oc)}</span>
                   <span>Rendimento est. {moeda(e.rendimentoEstimado, oc)}</span>
                 </div>
+                </button>
               </li>
             ))}
           </ul>
         </Cartao>
       )}
-      {mesDe(hoje) <= mesFim && <p className="text-xs text-slate-500">O mês atual só entra quando você preencher os saldos dele na planilha.</p>}
+      {mesDe(hoje) <= mesFim && !base!.patrimonio.some((s) => s.mes === mesDe(hoje) && s.riquezaCentavos !== null) && (
+        <p className="text-xs text-slate-500">O mês atual só entra quando você lançar os saldos dele (botão no topo).</p>
+      )}
+      {form}
     </div>
   );
 }

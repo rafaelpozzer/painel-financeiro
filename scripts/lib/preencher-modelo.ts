@@ -14,7 +14,7 @@ import {
   gravarXml,
   lerXml,
   type ArquivosZip,
-} from './xlsx-xml.ts';
+} from '../../src/data/xlsx-xml.ts';
 
 /** Layout do modelo (é o nosso próprio arquivo; o APP não depende disto). */
 const ENTRADA = { aba: 'Entrada', primeiraLinha: 3, ultimaLinha: 1500 };

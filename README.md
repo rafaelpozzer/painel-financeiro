@@ -5,8 +5,10 @@ App para o celular (PWA, instalável e offline) que lê a planilha
 visão mensal, para onde vai o dinheiro, receitas, orçamento, patrimônio e uma
 análise automática com insights.
 
-O app **não substitui a planilha**: você continua lançando tudo no Excel e,
-quando quiser, importa o arquivo de novo.
+O app **substitui a planilha no dia a dia**: o histórico vem da planilha (uma
+importação) e, daí em diante, você lança as entradas e os saldos do patrimônio
+no próprio app. Todos os painéis e insights se atualizam na hora. Para ter uma
+cópia fora do celular, o app exporta um backup no formato da planilha.
 
 ## Privacidade
 
@@ -18,6 +20,10 @@ quando quiser, importa o arquivo de novo.
   Arquivos `*.xlsx` estão no `.gitignore`; a única exceção é o modelo vazio em
   `dados/ControleFinanceiro_VR.xlsx`.
 - Em **Mais → Apagar dados do aparelho** você remove tudo do navegador.
+- Como os dados ficam só no navegador, **faça backup** (Mais → Backup). Se o
+  navegador for limpo ou você trocar de celular, só o backup traz de volta o que
+  foi lançado no app. O Resumo lembra quando há alterações há mais de 7 dias
+  sem backup.
 
 ## Como usar
 
@@ -30,8 +36,35 @@ quando quiser, importa o arquivo de novo.
    celular mostra todos.
 4. Depois de importar, aparece um resumo com avisos, como linhas sem data ou
    fluxos que não estão cadastrados em "Descrição das despesas".
-5. Para atualizar, lance no Excel e use **Mais → Importar planilha atualizada**.
-   A importação substitui os lançamentos. Metas editadas no app são mantidas.
+5. No dia a dia:
+   - **Entrada → botão +**: data (Hoje/Ontem), valor, categoria (as mais usadas
+     aparecem como atalhos) e observação. Marque *Estorno/ajuste* para um valor
+     negativo. Dá para criar uma categoria nova dentro de um tipo de fluxo.
+     **Salvar e outro** mantém a data para lançar vários seguidos.
+   - Toque num lançamento → **Corrigir ou apagar** (vale também para os que
+     vieram da planilha).
+   - **Patrimônio → Atualizar saldos**: saldo de cada conta no fim do mês e a
+     cotação do dólar. O formulário já vem com os saldos do último mês; toque
+     num mês da lista para corrigi-lo.
+6. **Backup**: Mais → **Baixar backup (.xlsx)** gera a sua planilha (com
+   fórmulas, tabelas e gráficos) com todos os dados de hoje. Ela abre no Excel e
+   pode ser importada no app para restaurar.
+
+### Importar de novo (mescla)
+
+Importar uma planilha com o app já em uso **não apaga nada**:
+
+- entram só os lançamentos que ainda não estão no app (cada linha é reconhecida
+  por data, valor, fluxo e observação);
+- o que você lançou, corrigiu ou apagou no app fica como está (um lançamento
+  apagado no app não volta);
+- categorias novas da planilha são acrescentadas;
+- meses de patrimônio editados no app são mantidos; os outros são atualizados;
+- o orçamento (% e renda) vem da planilha; metas editadas no app continuam
+  valendo por cima.
+
+Se você lançar a mesma despesa no app **e** no Excel, ela aparece duas vezes.
+Escolha um lugar para lançar (o app) e use a planilha só como backup.
 
 Dicas:
 
@@ -95,7 +128,8 @@ npm run dev
 ### Organização do código
 
 ```
-src/data/      leitura da planilha (SheetJS), normalização, IndexedDB, CSV
+src/data/      leitura da planilha (SheetJS), normalização, IndexedDB, CSV,
+               edição no app e mescla (edicao.ts), backup .xlsx (exportarPlanilha.ts)
 src/metrics/   todas as contas (funções puras, testadas)
 src/insights/  regras da tela Análise (uma função por regra)
 src/ui/        telas e componentes React — só exibem, não calculam

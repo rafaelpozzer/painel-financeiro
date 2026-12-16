@@ -7,8 +7,9 @@
 // células necessárias no XML e fecham o ZIP de novo. Todo o resto fica
 // intacto.
 //
-// Só é usado pelos scripts (gerador da planilha falsa e limpeza do modelo),
-// nunca pelo app.
+// Usado pelos scripts (gerador da planilha falsa e limpeza do modelo) e pelo
+// app, para exportar o backup no formato da planilha (exportarPlanilha.ts).
+// Roda inteiro no aparelho: nada é enviado para fora.
 // =============================================================================
 
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';

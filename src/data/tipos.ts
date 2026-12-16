@@ -29,12 +29,13 @@ export interface Categoria {
   tipoNome: string;          // nome do tipo para exibir
   classificacao: Classificacao;
   ordem: number;             // coluna "nº" (ou a posição, se vier vazia)
+  criadaNoApp?: boolean;     // criada pelo app (não veio da planilha)
 }
 
 /** Um lançamento da TabEntradas (aba "Entrada"), já normalizado. */
 export interface Lancamento {
-  id: string;                // "E-123" → linha 123 da planilha
-  linha: number;
+  id: string;                // "E-123" (planilha) ou "A-..." (criado no app)
+  linha: number;             // linha na planilha; 0 = criado no app
   data: string;              // "2026-03-14"
   mes: string;               // "2026-03" (recalculado a partir da Data)
   valorCentavos: number;     // como lançado; negativo = estorno/ajuste
@@ -43,6 +44,8 @@ export interface Lancamento {
   tipoChave: Chave;          // recalculado pela TabDespesas
   classificacao: Classificacao; // recalculada pela TabDespesas
   observacao: string;
+  /** Impressão digital da linha da planilha de onde veio (ver src/data/edicao.ts). */
+  origem?: string;
 }
 
 /** Uma coluna de conta da aba Patrimônio. */
@@ -60,6 +63,7 @@ export interface SnapshotPatrimonio {
   saldosCentavos: Record<Chave, number | null>;  // por conta; USD em centavos de dólar
   cotacaoUsd: number | null;                     // R$ por US$ na data do preenchimento
   riquezaCentavos: number | null;                // null = "sem dado"
+  editadoNoApp?: boolean;                        // true = a reimportação não sobrescreve
 }
 
 /** Metas da aba Orçamento. */
@@ -111,6 +115,20 @@ export interface DadosImportados {
   patrimonio: SnapshotPatrimonio[];
   orcamento: Orcamento | null;
   resumo: ResumoImportacao;
+}
+
+/**
+ * Os dados que o app guarda no aparelho. O app é o "dono" deles: a planilha
+ * é mesclada (veja src/data/edicao.ts) e tudo pode ser editado aqui.
+ */
+export interface DadosApp extends DadosImportados {
+  versao: 2;
+  /** Impressões de linhas da planilha apagadas/editadas no app (não voltam ao reimportar). */
+  ignorados: string[];
+  /** Quando foi exportado o último backup (.xlsx). */
+  ultimoBackup: string | null;
+  /** Última alteração feita no app (lançamento, patrimônio, categoria, importação). */
+  alteradoEm: string | null;
 }
 
 /** Matriz de células: linhas × colunas, como vem do SheetJS (header: 1). */

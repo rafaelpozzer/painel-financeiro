@@ -1,6 +1,7 @@
-// Tela Mais: acesso às outras telas, importação, dados guardados e privacidade.
+// Tela Mais: acesso às outras telas, backup, importação, aparência e privacidade.
 import { useState } from 'react';
 import { Botao, Cartao, Chip, TituloSecao } from '../componentes/base';
+import { CartaoBackup } from '../componentes/Backup';
 import { BottomSheet } from '../componentes/BottomSheet';
 import { BotaoDemo, BotaoImportar, DetalhesImportacao } from '../componentes/Importacao';
 import { IconeDireita } from '../componentes/Icones';
@@ -42,6 +43,11 @@ export function TelaMais() {
         </ul>
       </Cartao>
 
+      <Cartao rotulo="Backup">
+        <TituloSecao>Backup</TituloSecao>
+        <CartaoBackup />
+      </Cartao>
+
       <Cartao rotulo="Planilha">
         <TituloSecao>Planilha</TituloSecao>
         <p className="text-sm text-slate-600">
@@ -53,7 +59,11 @@ export function TelaMais() {
           <BotaoImportar texto="Importar planilha atualizada" className="w-full" />
           <BotaoDemo />
         </div>
-        <p className="mt-2 text-xs text-slate-500">Importar de novo substitui todos os lançamentos. Metas editadas no app são mantidas.</p>
+        <p className="mt-2 text-xs text-slate-500">
+          Importar de novo <b>mescla</b>: só entram lançamentos que ainda não estão no app. O que você lançou, corrigiu ou
+          apagou aqui é mantido, assim como os meses de patrimônio e as metas editados no app. Lançar a mesma coisa no
+          app e no Excel faz ela aparecer duas vezes.
+        </p>
         {erroImportacao && <p className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-gasto">{erroImportacao}</p>}
       </Cartao>
 
@@ -85,8 +95,8 @@ export function TelaMais() {
           </div>
         }>
         <p className="text-sm text-slate-600">
-          Isso apaga deste aparelho os lançamentos importados e as preferências (inclusive metas editadas).
-          Sua planilha não é afetada; você pode importá-la de novo depois.
+          Isso apaga deste aparelho todos os dados: lançamentos (inclusive os feitos no app), patrimônio, categorias e
+          preferências. O que foi lançado no app só volta se você tiver um backup. Sua planilha original não é afetada.
         </p>
       </BottomSheet>
     </div>

@@ -1,5 +1,6 @@
 // Botão "Importar planilha" e a folha com o resumo da importação.
 import { useRef } from 'react';
+import type { ResumoMescla } from '../../data/edicao';
 import type { Aviso, ResumoImportacao, TipoAviso } from '../../data/tipos';
 import { useApp } from '../estado/AppEstado';
 import { dataBr, dataHoraBr } from '../formato';
@@ -76,9 +77,10 @@ function agrupar(avisos: Aviso[]) {
 }
 
 /** Conteúdo do resumo (usado na folha pós-importação e na tela Mais). */
-export function DetalhesImportacao({ resumo }: { resumo: ResumoImportacao }) {
+export function DetalhesImportacao({ resumo, mescla }: { resumo: ResumoImportacao; mescla?: ResumoMescla }) {
   return (
     <div className="space-y-4 text-sm">
+      {mescla && !mescla.primeiraImportacao && <ResultadoMescla m={mescla} />}
       <dl className="grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-slate-50 p-3"><dt className="text-slate-500">Lançamentos</dt><dd className="text-xl font-semibold">{resumo.nLancamentos}</dd></div>
         <div className="rounded-xl bg-slate-50 p-3"><dt className="text-slate-500">Categorias</dt><dd className="text-xl font-semibold">{resumo.nCategorias}</dd></div>
@@ -117,13 +119,32 @@ export function DetalhesImportacao({ resumo }: { resumo: ResumoImportacao }) {
   );
 }
 
+/** O que a reimportação mudou no app (a planilha é MESCLADA, não substitui). */
+function ResultadoMescla({ m }: { m: ResumoMescla }) {
+  const itens = [
+    `${m.lancamentosNovos} lançamento(s) novo(s) entraram`,
+    m.lancamentosJaNoApp > 0 && `${m.lancamentosJaNoApp} já estavam no app (não foram duplicados)`,
+    m.lancamentosIgnorados > 0 && `${m.lancamentosIgnorados} você tinha apagado ou editado no app e continuam como estão`,
+    m.categoriasNovas.length > 0 && `Categorias novas: ${m.categoriasNovas.join(', ')}`,
+    m.mesesPatrimonioNovos + m.mesesPatrimonioAtualizados > 0 &&
+      `Patrimônio: ${m.mesesPatrimonioNovos} mês(es) novo(s), ${m.mesesPatrimonioAtualizados} atualizado(s)`,
+    m.mesesPatrimonioMantidos > 0 && `${m.mesesPatrimonioMantidos} mês(es) de patrimônio editados no app foram mantidos`,
+  ].filter(Boolean);
+  return (
+    <div className="rounded-xl bg-teal-50 p-3 text-teal-900">
+      <p className="font-semibold">Planilha mesclada com o que já estava no app</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">{itens.map((t) => <li key={String(t)}>{t}</li>)}</ul>
+    </div>
+  );
+}
+
 /** Folha aberta logo depois de importar. */
 export function FolhaResumoImportacao() {
   const { resumoRecente, fecharResumoRecente } = useApp();
   return (
     <BottomSheet aberto={resumoRecente !== null} titulo="Planilha importada" aoFechar={fecharResumoRecente}
       rodape={<Botao className="w-full" aoTocar={fecharResumoRecente}>Ver meu painel</Botao>}>
-      {resumoRecente && <DetalhesImportacao resumo={resumoRecente} />}
+      {resumoRecente && <DetalhesImportacao resumo={resumoRecente.resumo} mescla={resumoRecente.mescla} />}
     </BottomSheet>
   );
 }
