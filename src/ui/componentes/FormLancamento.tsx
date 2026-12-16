@@ -2,9 +2,14 @@
 // Entrada da planilha: Data, Valor, Fluxo (categoria) e Observação.
 // Tipo de fluxo e Classificação vêm da categoria, como no Excel.
 // As contas e a gravação ficam em src/data/edicao.ts (via AppEstado).
+// Extras do app: forma de pagamento; no Crédito, compra parcelada (cria as
+// parcelas dos meses seguintes); "Repetir todo mês" cria um recorrente.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { categoriasFrequentes, tiposDeFluxo, validarLancamento } from '../../data/edicao';
-import type { Lancamento } from '../../data/tipos';
+import { mesDe, somarMeses } from '../../data/datas';
+import { categoriasFrequentes, dividirEmParcelas, lancarParcelado, MAX_PARCELAS, parcelasDaquiPraFrente, tiposDeFluxo, validarLancamento } from '../../data/edicao';
+import { salvarRecorrente } from '../../data/recorrentes';
+import { chaveDe } from '../../data/texto';
+import { FORMAS_PAGAMENTO, type FormaPagamento, type Lancamento } from '../../data/tipos';
 import { useApp } from '../estado/AppEstado';
 import { hojeIso, lerReaisDigitados, moeda } from '../formato';
 import { Botao, Chip } from './base';
@@ -23,7 +28,10 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
   /** Lançamento a corrigir; sem ele, cria um novo. */
   editando?: Lancamento | null;
 }) {
-  const { dados, salvarLancamento, apagarLancamento, criarCategoria } = useApp();
+  const { dados, salvarLancamento, apagarLancamento, criarCategoria, alterar, removerLancamentos } = useApp();
+  const [forma, setForma] = useState<FormaPagamento | ''>('');
+  const [parcelas, setParcelas] = useState('1');
+  const [repetir, setRepetir] = useState(false);
   const [data, setData] = useState(hojeIso);
   const [valor, setValor] = useState('');
   const [estorno, setEstorno] = useState(false);
@@ -39,7 +47,9 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
 
   const categorias = dados?.categorias ?? [];
   const tipos = useMemo(() => tiposDeFluxo(categorias), [categorias]);
-  const frequentes = useMemo(() => (dados ? categoriasFrequentes(dados) : []), [dados]);
+  const frequentes = useMemo(() => (dados ? categoriasFrequentes(dados).filter((c) => !c.arquivada) : []), [dados]);
+  // Parcela de uma compra: quantas desta em diante existem (para "apagar as próximas").
+  const daquiPraFrente = useMemo(() => (dados && editando?.parcela ? parcelasDaquiPraFrente(dados, editando.id) : []), [dados, editando]);
 
   // Ao abrir: preenche com o lançamento editado ou limpa para um novo.
   useEffect(() => {
@@ -49,6 +59,9 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
     setEstorno(editando ? editando.valorCentavos < 0 : false);
     setFluxo(editando?.categoriaChave ? editando.fluxo : '');
     setObservacao(editando?.observacao ?? '');
+    setForma(editando?.formaPagamento ?? '');
+    setParcelas('1');
+    setRepetir(false);
     setNovaNome('');
     setNovaTipo('');
     setErros([]);
@@ -62,6 +75,8 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
   const valorLido = lerReaisDigitados(valor);
 
   const criando = fluxo === NOVA;
+  const nParcelas = Number(parcelas);
+  const parcelado = !editando && forma === 'Crédito' && !estorno && Number.isInteger(nParcelas) && nParcelas > 1;
   const categoriaEscolhida = categorias.find((c) => c.nome === fluxo);
 
   const salvar = async (outro: boolean) => {
@@ -78,6 +93,9 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
     // Categoria nova: a checagem dela é a de cima; o resto (data, valor) é
     // validado com uma categoria existente qualquer no lugar.
     const fluxoParaValidar = criando ? (categorias[0]?.nome ?? '') : fluxo;
+    if (!editando && forma === 'Crédito' && !estorno && !(Number.isInteger(nParcelas) && nParcelas >= 1 && nParcelas <= MAX_PARCELAS)) {
+      lista.push(`Parcelas: de 1 a ${MAX_PARCELAS}.`);
+    }
     const todos = [...lista, ...validarLancamento({ data, valorCentavos: valorFinal, fluxo: fluxoParaValidar, observacao }, categorias)];
     setErros(todos);
     if (todos.length) return;
@@ -85,13 +103,29 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
     setSalvando(true);
     try {
       if (criando) await criarCategoria(nomeFluxo, novaTipo);
-      await salvarLancamento({ data, valorCentavos: valorFinal, fluxo: nomeFluxo, observacao }, editando?.id);
+      const d = { data, valorCentavos: valorFinal, fluxo: nomeFluxo, observacao, formaPagamento: forma || null };
+      if (parcelado) await alterar((x, agora) => lancarParcelado(x, d, nParcelas, agora).dados);
+      else await salvarLancamento(d, editando?.id);
+      // "Repetir todo mês": o próximo aviso é no mesmo dia do mês que vem.
+      if (repetir && !editando && !estorno) {
+        await alterar((x, agora) =>
+          salvarRecorrente(x, {
+            descricao: observacao.trim() || nomeFluxo,
+            valorCentavos: Math.abs(valorFinal),
+            categoriaChave: chaveDe(nomeFluxo),
+            dia: Number(data.slice(8, 10)),
+            formaPagamento: forma || null,
+          }, agora, undefined, somarMeses(mesDe(data), 1)),
+        );
+      }
       if (outro) {
         // Mantém a data (costuma ser o mesmo dia) e limpa o resto.
         setValor('');
         setEstorno(false);
         setFluxo(criando ? nomeFluxo : '');
         setObservacao('');
+        setParcelas('1');
+        setRepetir(false);
         setAviso('Lançamento salvo. Pode lançar o próximo.');
         campoValor.current?.focus();
       } else {
@@ -104,11 +138,12 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
     }
   };
 
-  const apagar = async () => {
+  const apagar = async (proximas = false) => {
     if (!editando) return;
     setSalvando(true);
     try {
-      await apagarLancamento(editando.id);
+      if (proximas) await removerLancamentos(daquiPraFrente);
+      else await apagarLancamento(editando.id);
       aoFechar();
     } finally {
       setSalvando(false);
@@ -150,6 +185,38 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
         </div>
 
         <div>
+          <p className="mb-1 font-medium text-slate-600">Forma de pagamento (opcional)</p>
+          <div className="flex flex-wrap gap-2">
+            {FORMAS_PAGAMENTO.map((fp) => (
+              <Chip key={fp} ativo={forma === fp} aoTocar={() => setForma(forma === fp ? '' : fp)}>{fp}</Chip>
+            ))}
+          </div>
+          {!editando && forma === 'Crédito' && !estorno && (
+            <div className="mt-2 rounded-xl bg-slate-50 p-3">
+              <label htmlFor="lanc-parcelas" className="mb-1 block font-medium text-slate-600">Em quantas parcelas?</label>
+              <div className="flex items-center gap-2">
+                <input id="lanc-parcelas" inputMode="numeric" className={`${campo} numeros w-24`} value={parcelas}
+                  onChange={(e) => setParcelas(e.target.value.replace(/\D/g, '').slice(0, 2))} />
+                <span className="text-slate-600">
+                  {parcelado && valorLido !== undefined && valorLido > 0
+                    ? `${nParcelas}x de ${moeda(dividirEmParcelas(Math.abs(valorLido), nParcelas)[1]!)}`
+                    : 'à vista'}
+                </span>
+              </div>
+              {parcelado && (
+                <p className="mt-1 text-xs text-slate-500">
+                  O valor acima é o TOTAL da compra. O app cria uma parcela por mês, no mesmo dia; as dos meses seguintes
+                  só entram nos painéis quando o mês chegar.
+                </p>
+              )}
+            </div>
+          )}
+          {editando?.parcela && (
+            <p className="mt-1 text-xs text-slate-500">Parcela {editando.parcela.numero} de {editando.parcela.total} de uma compra no crédito.</p>
+          )}
+        </div>
+
+        <div>
           <p className="mb-1 font-medium text-slate-600">Categoria (Fluxo)</p>
           {frequentes.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
@@ -162,7 +229,7 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
             <option value="">Escolha…</option>
             {tipos.map((t) => (
               <optgroup key={t.chave} label={t.nome}>
-                {categorias.filter((c) => c.tipoChave === t.chave).map((c) => <option key={c.chave} value={c.nome}>{c.nome}</option>)}
+                {categorias.filter((c) => c.tipoChave === t.chave && (!c.arquivada || c.nome === fluxo)).map((c) => <option key={c.chave} value={c.nome}>{c.nome}</option>)}
               </optgroup>
             ))}
             <option value={NOVA}>+ Criar categoria nova…</option>
@@ -205,6 +272,20 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
           <input id="lanc-obs" enterKeyHint="done" className={campo} placeholder="ex.: mercado do mês" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         </div>
 
+        {!editando && !estorno && (
+          <label className="flex items-start gap-2 text-slate-600">
+            <input type="checkbox" className="mt-0.5 size-5" checked={repetir} onChange={(e) => setRepetir(e.target.checked)} />
+            <span>
+              Repetir todo mês (ex.: aluguel, assinatura, salário)
+              {repetir && /^\d{4}-\d{2}-\d{2}$/.test(data) && (
+                <span className="block text-xs text-slate-500">
+                  Todo dia {Number(data.slice(8, 10))} o app lembra de lançar, a partir do mês que vem. Veja em Mais → Lançamentos recorrentes.
+                </span>
+              )}
+            </span>
+          </label>
+        )}
+
         {erros.length > 0 && (
           <ul className="space-y-1 rounded-xl border border-red-300 bg-red-50 p-3 text-gasto" role="alert">
             {erros.map((e) => <li key={e}>{e}</li>)}
@@ -220,8 +301,15 @@ export function FormLancamento({ aberto, aoFechar, editando }: {
                 </p>
                 <div className="flex gap-2">
                   <Botao variante="secundario" className="flex-1" aoTocar={() => setConfirmarApagar(false)}>Cancelar</Botao>
-                  <Botao variante="perigo" className="flex-1" desativado={salvando} aoTocar={apagar}>Apagar</Botao>
+                  <Botao variante="perigo" className="flex-1" desativado={salvando} aoTocar={() => apagar(false)}>
+                    {daquiPraFrente.length > 1 ? 'Só esta' : 'Apagar'}
+                  </Botao>
                 </div>
+                {daquiPraFrente.length > 1 && (
+                  <Botao variante="perigo" className="w-full" desativado={salvando} aoTocar={() => apagar(true)}>
+                    Esta e as próximas ({daquiPraFrente.length} parcelas)
+                  </Botao>
+                )}
               </div>
             ) : (
               <Botao variante="perigo" className="w-full" aoTocar={() => setConfirmarApagar(true)}>Apagar lançamento</Botao>

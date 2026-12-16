@@ -27,9 +27,14 @@ function lerCotacao(texto: string): number | null | undefined {
 
 export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boolean; aoFechar: () => void; mesInicial: string }) {
   const { dados, prefs, salvarPatrimonio, apagarPatrimonio } = useApp();
-  const contas = dados?.contas ?? [];
-  const temDolar = contas.some((c) => c.moeda === 'USD');
   const [mes, setMes] = useState(mesInicial);
+  // Contas arquivadas (encerradas) só aparecem nos meses em que têm saldo
+  // (senão salvar o mês de novo apagaria esse saldo); nos outros ficam vazias.
+  const contas = useMemo(() => {
+    const snap = dados?.patrimonio.find((p) => p.mes === mes);
+    return (dados?.contas ?? []).filter((c) => !c.arquivada || (snap?.saldosCentavos[c.chave] ?? null) !== null);
+  }, [dados, mes]);
+  const temDolar = contas.some((c) => c.moeda === 'USD');
   const [valores, setValores] = useState<Record<Chave, string>>({});
   const [cotacao, setCotacao] = useState('');
   const [existe, setExiste] = useState(false);
@@ -111,7 +116,7 @@ export function FormPatrimonio({ aberto, aoFechar, mesInicial }: { aberto: boole
       {contas.length === 0 ? (
         <div className="text-sm">
           <p className="text-slate-600">
-            Ainda não há contas. Cadastre onde você guarda dinheiro (ex.: conta do banco, poupança, corretora, dinheiro
+            {dados?.contas.length ? 'Todas as contas estão arquivadas (Mais → Contas do patrimônio). ' : 'Ainda não há contas. '}Cadastre onde você guarda dinheiro (ex.: conta do banco, poupança, corretora, dinheiro
             em casa) e depois informe o saldo de cada uma no fim do mês.
           </p>
           <NovaConta />

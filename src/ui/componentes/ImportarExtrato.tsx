@@ -8,6 +8,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { tiposDeFluxo } from '../../data/edicao';
 import { chaveDescricao, itensParaLancamentos, prepararConferencia, type ItemConferencia } from '../../data/extrato/conciliar';
+import { salvarRegra } from '../../data/organizar';
 import type { ExtratoLido } from '../../data/extrato/tipos';
 import { useApp } from '../estado/AppEstado';
 import { dataBr, moeda } from '../formato';
@@ -141,15 +142,18 @@ function FolhaSenha({ errada, lendo, aoAbrir, aoFechar }: { errada: boolean; len
 }
 
 function FolhaConferencia({ nome, extrato, aoFechar }: { nome: string; extrato: ExtratoLido; aoFechar: () => void }) {
-  const { base, prefs, adicionarLancamentos, removerLancamentos } = useApp();
+  const { base, dados, prefs, adicionarLancamentos, removerLancamentos, alterar } = useApp();
   const categorias = base!.categorias;
   const tipos = useMemo(() => tiposDeFluxo(categorias), [categorias]);
+  // Regras criadas nesta conferência ("sempre usar"), para mostrar o aviso.
+  const [regrasCriadas, setRegrasCriadas] = useState<string[]>([]);
   const [invertido, setInvertido] = useState(false);
   const preparar = (inverter: boolean): Item[] =>
     prepararConferencia(
       extrato.linhas.map((l) => (inverter ? { ...l, valorCentavos: -l.valorCentavos } : l)),
       categorias,
-      base!.lancamentos,
+      dados!.lancamentos, // inclui parcelas futuras (para achar repetidas)
+      dados!.regrasExtrato,
     ).map((i) => ({ ...i, descricao: i.linha.descricao }));
   const [itens, setItens] = useState<Item[]>(() => preparar(false));
   const [erro, setErro] = useState<string | null>(null);
@@ -181,7 +185,12 @@ function FolhaConferencia({ nome, extrato, aoFechar }: { nome: string; extrato: 
     setErro(null);
     setSalvando(true);
     try {
-      const lista = itensParaLancamentos(itens.map((i) => ({ ...i, linha: { ...i.linha, descricao: i.descricao } })), categorias);
+      // Fatura de cartão: os lançamentos ficam com a forma de pagamento "Crédito".
+      const lista = itensParaLancamentos(
+        itens.map((i) => ({ ...i, linha: { ...i.linha, descricao: i.descricao } })),
+        categorias,
+        extrato.ehCartao ? 'Crédito' : undefined,
+      );
       const ids = await adicionarLancamentos(lista);
       setFeito({ ids, desfeito: false });
     } catch (e) {
@@ -238,8 +247,9 @@ function FolhaConferencia({ nome, extrato, aoFechar }: { nome: string; extrato: 
         </p>
       ))}
       <p className="mt-2 text-xs text-slate-500">
-        A categoria vem do que você já lançou com a mesma descrição. Em amarelo: categoria genérica, escolha a certa.
-        Trocar uma linha troca as iguais. A descrição do banco vira a observação (dá para editar).
+        A categoria vem das suas regras (Mais → Regras do extrato) ou do que você já lançou com a mesma descrição. Em
+        amarelo: categoria genérica, escolha a certa. Trocar uma linha troca as iguais. A descrição do banco vira a
+        observação (dá para editar).
       </p>
       <div className="mt-2 flex flex-wrap gap-2 text-sm">
         <button type="button" className="min-h-9 rounded-lg border border-slate-300 px-3" onClick={() => setItens((l) => l.map((i) => ({ ...i, marcada: true })))}>Marcar todas</button>
@@ -277,10 +287,29 @@ function FolhaConferencia({ nome, extrato, aoFechar }: { nome: string; extrato: 
                     {!item.categoriaChave && <option value="">Escolha…</option>}
                     {tipos.map((t) => (
                       <optgroup key={t.chave} label={t.nome}>
-                        {categorias.filter((c) => c.tipoChave === t.chave).map((c) => <option key={c.chave} value={c.chave}>{c.nome}</option>)}
+                        {categorias.filter((c) => c.tipoChave === t.chave && (!c.arquivada || c.chave === item.categoriaChave)).map((c) => <option key={c.chave} value={c.chave}>{c.nome}</option>)}
                       </optgroup>
                     ))}
                   </select>
+                  {item.sugestao === 'regra' && !item.manual && <p className="mt-1 text-xs text-slate-500">Pela sua regra do extrato.</p>}
+                  {item.manual && (() => {
+                    const texto = chaveDescricao(item.linha.descricao);
+                    if (texto.length < 2) return null;
+                    const criada = regrasCriadas.includes(texto);
+                    return (
+                      <button type="button" disabled={criada} className="mt-1 text-xs font-medium text-marca disabled:text-slate-500"
+                        onClick={async () => {
+                          try {
+                            await alterar((d, agora) => salvarRegra(d, texto, item.categoriaChave, agora));
+                            setRegrasCriadas((l) => [...l, texto]);
+                          } catch (e) {
+                            setErro(e instanceof Error ? e.message : 'Não consegui criar a regra.');
+                          }
+                        }}>
+                        {criada ? `✓ Regra criada: "${texto}"` : `Sempre usar esta categoria para "${texto}"`}
+                      </button>
+                    );
+                  })()}
                   {item.desmarcada === 'repetida' && item.parecida && (
                     <p className="mt-1 text-xs text-slate-600">Parece já lançado: {dataBr(item.parecida.data)} em {item.parecida.fluxo}.</p>
                   )}

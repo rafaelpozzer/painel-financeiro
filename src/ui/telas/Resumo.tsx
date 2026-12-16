@@ -6,6 +6,7 @@ import { periodoDeMeses, rotuloMesCurto } from '../../metrics/periodo';
 import { dadosResumo, type CardResumo } from '../../metrics/resumo';
 import { Botao, Cartao, EstadoVazio, Moeda, SeloVariacao, TituloSecao } from '../componentes/base';
 import { BotaoImportarExtrato } from '../componentes/ImportarExtrato';
+import { AvisoRecorrentes } from '../componentes/Recorrentes';
 import { CORES, Grafico, type OpcoesGrafico } from '../componentes/Grafico';
 import { IconeAlerta } from '../componentes/Icones';
 import { LembreteBackup } from '../componentes/Backup';
@@ -47,6 +48,8 @@ export function TelaResumo() {
   // Começou do zero e ainda não lançou nada: mostra como começar.
   if (base!.lancamentos.length === 0) {
     return (
+      <>
+      <AvisoRecorrentes />
       <EstadoVazio
         titulo="Nenhum lançamento ainda"
         texto="Importe o extrato do banco (OFX, CSV ou PDF) para trazer tudo de uma vez, ou lance seus gastos e receitas à mão."
@@ -57,6 +60,7 @@ export function TelaResumo() {
           </div>
         }
       />
+      </>
     );
   }
   if (r.atual.quantidade === 0) {
@@ -65,6 +69,7 @@ export function TelaResumo() {
 
   return (
     <div className="space-y-4">
+      <AvisoRecorrentes />
       <LembreteBackup />
       <div className="grid grid-cols-2 gap-3">
         {r.cards.map((card) => (

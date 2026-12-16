@@ -29,10 +29,10 @@
 // Todas as funções aqui são PURAS: recebem os dados e devolvem dados novos.
 // =============================================================================
 
-import { lerData, mesDe } from './datas';
+import { diasNoMes, lerData, mesDe, somarMeses } from './datas';
 import { calcularRiqueza, CHAVE_SEM_CATEGORIA } from './normalizar';
 import { chaveDe, textoLimpo } from './texto';
-import type { Categoria, Chave, DadosApp, DadosImportados, Lancamento, SnapshotPatrimonio } from './tipos';
+import type { Categoria, Chave, DadosApp, DadosImportados, FormaPagamento, Lancamento, SnapshotPatrimonio } from './tipos';
 
 // ---------------------------------------------------------------------------
 // Impressão digital e migração
@@ -406,6 +406,14 @@ export interface DadosLancamento {
   valorCentavos: number;  // negativo = estorno/ajuste
   fluxo: string;          // nome da categoria
   observacao: string;
+  /** Forma de pagamento; null apaga a que existia (ao corrigir). */
+  formaPagamento?: FormaPagamento | null;
+}
+
+/** Copia a forma de pagamento do formulário para o lançamento (null/undefined = sem). */
+function comForma<T extends Partial<Lancamento>>(l: T, forma: FormaPagamento | null | undefined): T {
+  const { formaPagamento: _f, ...resto } = l;
+  return (forma ? { ...resto, formaPagamento: forma } : resto) as T;
 }
 
 /** Confere o formulário. Devolve a lista de problemas (vazia = ok). */
@@ -443,16 +451,18 @@ export function salvarLancamento(
   let lancamentos: Lancamento[];
   if (id) {
     if (!dados.lancamentos.some((l) => l.id === id)) throw new Error('Lançamento não encontrado.');
-    lancamentos = dados.lancamentos.map((l) => (l.id === id ? { ...l, ...campos } : l));
+    lancamentos = dados.lancamentos.map((l) =>
+      l.id === id ? (d.formaPagamento === undefined ? { ...l, ...campos } : comForma({ ...l, ...campos }, d.formaPagamento)) : l,
+    );
   } else {
-    const novo: Lancamento = {
+    const novo: Lancamento = comForma({
       id: novoId(),
       linha: 0,
       ...campos,
       categoriaChave: null,
       tipoChave: CHAVE_SEM_CATEGORIA,
-      classificacao: 'Sem categoria',
-    };
+      classificacao: 'Sem categoria' as const,
+    }, d.formaPagamento);
     lancamentos = [...dados.lancamentos, novo];
   }
   return { ...dados, lancamentos: ordenar(reclassificar(lancamentos, dados.categorias)), alteradoEm: agora };
@@ -473,21 +483,94 @@ export function adicionarLancamentos(
     const erros = validarLancamento({ ...d, valorCentavos: Math.round(d.valorCentavos) }, dados.categorias);
     if (erros.length) throw new Error(`Linha ${i + 1}: ${erros.join(' ')}`);
   });
-  const novos: Lancamento[] = lista.map((d, i) => ({
-    id: `${prefixoId}-${i}`,
-    linha: 0,
-    data: d.data,
-    mes: mesDe(d.data),
-    valorCentavos: Math.round(d.valorCentavos),
-    fluxo: dados.categorias.find((c) => c.chave === chaveDe(d.fluxo))!.nome,
-    observacao: textoLimpo(d.observacao),
-    categoriaChave: null,
-    tipoChave: CHAVE_SEM_CATEGORIA,
-    classificacao: 'Sem categoria',
-  }));
+  const novos: Lancamento[] = lista.map((d, i) =>
+    comForma({
+      id: `${prefixoId}-${i}`,
+      linha: 0,
+      data: d.data,
+      mes: mesDe(d.data),
+      valorCentavos: Math.round(d.valorCentavos),
+      fluxo: dados.categorias.find((c) => c.chave === chaveDe(d.fluxo))!.nome,
+      observacao: textoLimpo(d.observacao),
+      categoriaChave: null,
+      tipoChave: CHAVE_SEM_CATEGORIA,
+      classificacao: 'Sem categoria' as const,
+    }, d.formaPagamento),
+  );
   if (!novos.length) return { dados, ids: [] };
   const lancamentos = ordenar(reclassificar([...dados.lancamentos, ...novos], dados.categorias));
   return { dados: { ...dados, lancamentos, alteradoEm: agora }, ids: novos.map((l) => l.id) };
+}
+
+// ---------------------------------------------------------------------------
+// Compra parcelada (crédito)
+// ---------------------------------------------------------------------------
+
+/** Mesmo dia, n meses depois ("2026-01-31" + 1 → "2026-02-28"). */
+export function mesmoDiaDepois(data: string, n: number): string {
+  const mes = somarMeses(mesDe(data), n);
+  const dia = Math.min(Number(data.slice(8, 10)), diasNoMes(mes));
+  return `${mes}-${String(dia).padStart(2, '0')}`;
+}
+
+/**
+ * Divide o total em parcelas de centavos inteiros. A sobra dos centavos vai
+ * para a 1ª parcela: R$ 100,00 em 3x → 33,34 + 33,33 + 33,33.
+ */
+export function dividirEmParcelas(totalCentavos: number, parcelas: number): number[] {
+  const n = Math.max(1, Math.floor(parcelas));
+  const base = Math.trunc(totalCentavos / n);
+  const lista = Array.from({ length: n }, () => base);
+  lista[0] = totalCentavos - base * (n - 1);
+  return lista;
+}
+
+export const MAX_PARCELAS = 48;
+
+/**
+ * Lança uma compra no crédito dividida em parcelas: cria uma por mês (a 1ª na
+ * data da compra), com "(1/3)", "(2/3)"... na observação. `d.valorCentavos` é
+ * o TOTAL da compra. Parcelas em meses futuros só entram nos painéis quando o
+ * mês chega.
+ */
+export function lancarParcelado(
+  dados: DadosApp,
+  d: DadosLancamento,
+  parcelas: number,
+  agora: string,
+  grupo = `P-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+): { dados: DadosApp; ids: string[] } {
+  if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > MAX_PARCELAS) throw new Error(`Parcelas: de 1 a ${MAX_PARCELAS}.`);
+  if (parcelas === 1) {
+    return adicionarLancamentos(dados, [{ ...d, formaPagamento: 'Crédito' }], agora, grupo);
+  }
+  if (d.valorCentavos < parcelas) throw new Error('Valor pequeno demais para tantas parcelas.');
+  const valores = dividirEmParcelas(Math.round(d.valorCentavos), parcelas);
+  const obs = textoLimpo(d.observacao);
+  const lista = valores.map((v, i) => ({
+    ...d,
+    data: mesmoDiaDepois(d.data, i),
+    valorCentavos: v,
+    observacao: `${obs ? `${obs} ` : ''}(${i + 1}/${parcelas})`,
+    formaPagamento: 'Crédito' as const,
+  }));
+  const r = adicionarLancamentos(dados, lista, agora, grupo);
+  const marcadas = new Map(r.ids.map((id, i) => [id, i + 1]));
+  return {
+    ids: r.ids,
+    dados: {
+      ...r.dados,
+      lancamentos: r.dados.lancamentos.map((l) => (marcadas.has(l.id) ? { ...l, parcela: { grupo, numero: marcadas.get(l.id)!, total: parcelas } } : l)),
+    },
+  };
+}
+
+/** Ids desta parcela e das seguintes da mesma compra (para "apagar esta e as próximas"). */
+export function parcelasDaquiPraFrente(dados: DadosApp, id: string): string[] {
+  const alvo = dados.lancamentos.find((l) => l.id === id);
+  if (!alvo?.parcela) return alvo ? [alvo.id] : [];
+  const { grupo, numero } = alvo.parcela;
+  return dados.lancamentos.filter((l) => l.parcela?.grupo === grupo && l.parcela.numero >= numero).map((l) => l.id);
 }
 
 /** Apaga um lançamento. Se veio da planilha, a reimportação não o traz de volta. */

@@ -24,8 +24,9 @@ import {
 } from '../../data/db';
 import * as edicao from '../../data/edicao';
 import { dadosIniciais } from '../../data/modeloInicial';
+import { pendentes as calcularPendentes, type Pendente } from '../../data/recorrentes';
 import type { DadosLancamento, ResumoMescla } from '../../data/edicao';
-import type { Chave, DadosApp, DadosImportados, ResumoImportacao } from '../../data/tipos';
+import type { Chave, DadosApp, DadosImportados, Lancamento, ResumoImportacao } from '../../data/tipos';
 import type { FiltroLancamentos } from '../../metrics/filtros';
 import { aplicarEdicao, type EdicaoOrcamento } from '../../metrics/orcamento';
 import {
@@ -108,6 +109,15 @@ interface ValorContexto {
   adicionarLancamentos: (lista: DadosLancamento[]) => Promise<string[]>;
   /** Cria uma conta no patrimônio. */
   criarConta: (nome: string, moeda: 'BRL' | 'USD') => Promise<void>;
+  /**
+   * Aplica uma alteração pura aos dados (funções de src/data/organizar.ts,
+   * recorrentes.ts, edicao.ts), grava no aparelho e atualiza a tela.
+   */
+  alterar: (fn: (d: DadosApp, agora: string) => DadosApp) => Promise<void>;
+  /** Recorrentes com aviso em aberto (do mais antigo ao mais novo). */
+  pendentesRecorrentes: Pendente[];
+  /** Lançamentos com data depois de hoje (parcelas futuras): fora dos painéis até o dia chegar. */
+  futuros: Lancamento[];
 }
 
 const Contexto = createContext<ValorContexto | null>(null);
@@ -383,16 +393,21 @@ export function ProvedorApp({ children }: { children: ReactNode }) {
     irPara('resumo');
   }, [irPara, setDados]);
 
+  // Parcelas futuras ficam FORA dos painéis até a data chegar (senão meses
+  // futuros apareceriam nas médias, no orçamento e nos insights).
+  const futuros = useMemo(() => (dados ? dados.lancamentos.filter((l) => l.data > hoje) : []), [dados, hoje]);
+  const pendentesRecorrentes = useMemo(() => calcularPendentes(dados?.recorrentes, hoje), [dados, hoje]);
+
   const base = useMemo<Base | null>(
     () =>
       dados && {
-        lancamentos: dados.lancamentos,
+        lancamentos: futuros.length ? dados.lancamentos.filter((l) => l.data <= hoje) : dados.lancamentos,
         categorias: dados.categorias,
         contas: dados.contas,
         patrimonio: dados.patrimonio,
         orcamento: aplicarEdicao(dados.orcamento, prefs.edicaoOrcamento ?? null),
       },
-    [dados, prefs.edicaoOrcamento],
+    [dados, prefs.edicaoOrcamento, futuros, hoje],
   );
 
   const periodo = useMemo(() => {
@@ -432,6 +447,9 @@ export function ProvedorApp({ children }: { children: ReactNode }) {
       return ids;
     },
     criarConta: (nome, moeda) => alterar((x, agora) => edicao.criarConta(x, nome, moeda, agora)),
+    alterar,
+    pendentesRecorrentes,
+    futuros,
   };
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

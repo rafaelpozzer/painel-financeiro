@@ -5,6 +5,8 @@ import { CartaoBackup } from '../componentes/Backup';
 import { BottomSheet } from '../componentes/BottomSheet';
 import { BotaoDemo, BotaoImportar, DetalhesImportacao } from '../componentes/Importacao';
 import { IconeDireita } from '../componentes/Icones';
+import { GerenciarCategorias, GerenciarContas, GerenciarRegras } from '../componentes/Organizar';
+import { GerenciarRecorrentes } from '../componentes/Recorrentes';
 import { useApp, type Tela } from '../estado/AppEstado';
 import { dataHoraBr } from '../formato';
 import { useEscolhaTema, type EscolhaTema } from '../tema';
@@ -21,9 +23,18 @@ const ATALHOS: { tela: Tela; nome: string; descricao: string }[] = [
   { tela: 'orcamento', nome: 'Orçamento', descricao: 'Planejado × realizado' },
 ];
 
+type Organizar = 'recorrentes' | 'regras' | 'categorias' | 'contas';
+const ORGANIZAR: { chave: Organizar; nome: string; descricao: string }[] = [
+  { chave: 'recorrentes', nome: 'Lançamentos recorrentes', descricao: 'Aluguel, assinaturas, salário: aviso todo mês' },
+  { chave: 'regras', nome: 'Regras do extrato', descricao: '"Descrição contém X" → categoria' },
+  { chave: 'categorias', nome: 'Categorias', descricao: 'Renomear, mudar tipo, arquivar, apagar' },
+  { chave: 'contas', nome: 'Contas do patrimônio', descricao: 'Renomear, arquivar, apagar' },
+];
+
 export function TelaMais() {
   const { irPara, dados, erroImportacao, apagarDados, armazenamentoProtegido, podeDesfazerImportacao, desfazerImportacao } = useApp();
   const [detalhes, setDetalhes] = useState(false);
+  const [organizar, setOrganizar] = useState<Organizar | null>(null);
   const [confirmarApagar, setConfirmarApagar] = useState(false);
   const [tema, setTema] = useEscolhaTema();
   const resumo = dados!.resumo;
@@ -42,6 +53,26 @@ export function TelaMais() {
           ))}
         </ul>
       </Cartao>
+
+      <Cartao className="p-0" rotulo="Organizar">
+        <p className="px-4 pt-3 text-xs font-semibold uppercase text-slate-500">Organizar</p>
+        <ul className="divide-y divide-slate-100">
+          {ORGANIZAR.map((o) => (
+            <li key={o.chave}>
+              <button className="flex w-full items-center justify-between px-4 py-3.5 text-left active:bg-slate-50" onClick={() => setOrganizar(o.chave)}>
+                <span><span className="block font-medium">{o.nome}</span><span className="text-sm text-slate-500">{o.descricao}</span></span>
+                <IconeDireita className="text-slate-400" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Cartao>
+      <BottomSheet aberto={organizar !== null} titulo={ORGANIZAR.find((o) => o.chave === organizar)?.nome ?? ''} aoFechar={() => setOrganizar(null)}>
+        {organizar === 'recorrentes' && <GerenciarRecorrentes />}
+        {organizar === 'regras' && <GerenciarRegras />}
+        {organizar === 'categorias' && <GerenciarCategorias />}
+        {organizar === 'contas' && <GerenciarContas />}
+      </BottomSheet>
 
       <Cartao rotulo="Backup">
         <TituloSecao>Backup</TituloSecao>

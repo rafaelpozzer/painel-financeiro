@@ -30,7 +30,13 @@ export interface Categoria {
   classificacao: Classificacao;
   ordem: number;             // coluna "nº" (ou a posição, se vier vazia)
   criadaNoApp?: boolean;     // criada pelo app (não veio da planilha)
+  /** Arquivada: some das listas de escolha, mas o histórico continua contando. */
+  arquivada?: boolean;
 }
+
+/** Como foi pago (só no app; a planilha não tem esta coluna). */
+export type FormaPagamento = 'Pix' | 'Débito' | 'Crédito' | 'Dinheiro';
+export const FORMAS_PAGAMENTO: readonly FormaPagamento[] = ['Pix', 'Débito', 'Crédito', 'Dinheiro'];
 
 /** Um lançamento da TabEntradas (aba "Entrada"), já normalizado. */
 export interface Lancamento {
@@ -46,6 +52,9 @@ export interface Lancamento {
   observacao: string;
   /** Impressão digital da linha da planilha de onde veio (ver src/data/edicao.ts). */
   origem?: string;
+  formaPagamento?: FormaPagamento;
+  /** Compra parcelada no crédito: as parcelas de uma compra têm o mesmo grupo. */
+  parcela?: { grupo: string; numero: number; total: number };
 }
 
 /** Uma coluna de conta da aba Patrimônio. */
@@ -54,6 +63,8 @@ export interface ContaPatrimonio {
   nome: string;
   moeda: 'BRL' | 'USD';
   ordem: number;
+  /** Arquivada (conta encerrada): some do formulário; os saldos antigos continuam. */
+  arquivada?: boolean;
 }
 
 /** Uma linha (mês) da aba Patrimônio. */
@@ -156,6 +167,44 @@ export interface DadosApp extends DadosImportados {
    * planilha não os traz de volta. Salvar o mês de novo tira o mês daqui.
    */
   mesesIgnorados?: string[];
+  /** Regras do extrato: "descrição contém X → categoria Y". */
+  regrasExtrato?: RegraExtrato[];
+  /** Lançamentos que se repetem todo mês (aluguel, assinaturas, salário). */
+  recorrentes?: Recorrente[];
+  /** Metas de objetivo, medidas pelo saldo das contas do patrimônio. */
+  metas?: Meta[];
+}
+
+/** "Quando a descrição do extrato contém `contem`, use a categoria". */
+export interface RegraExtrato {
+  id: string;
+  contem: string;
+  categoriaChave: Chave;
+}
+
+/**
+ * Lançamento que se repete todo mês. A partir do dia `dia` de cada mês (desde
+ * `inicio`), o app mostra o aviso para lançar; ele só some quando você
+ * resolve o mês (lançando ou pulando) — o mês vai para `resolvidos`.
+ */
+export interface Recorrente {
+  id: string;
+  descricao: string;          // vira a observação do lançamento
+  valorCentavos: number;      // valor sugerido (pode mudar na hora de lançar)
+  categoriaChave: Chave;
+  dia: number;                // 1–31 (meses curtos usam o último dia)
+  inicio: string;             // primeiro mês "AAAA-MM" que gera aviso
+  formaPagamento?: FormaPagamento;
+  resolvidos: string[];       // meses "AAAA-MM" já lançados ou pulados
+  ativo: boolean;
+}
+
+/** Meta de objetivo: alvo em reais ou em meses de gasto, somando as contas escolhidas. */
+export interface Meta {
+  id: string;
+  nome: string;
+  contas: Chave[];
+  alvo: { tipo: 'valor'; centavos: number } | { tipo: 'meses'; meses: number };
 }
 
 /** Matriz de células: linhas × colunas, como vem do SheetJS (header: 1). */

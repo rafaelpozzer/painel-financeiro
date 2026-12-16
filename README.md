@@ -46,19 +46,38 @@ cópia fora do celular, o app exporta um backup no formato da planilha.
      aparecem como atalhos) e observação. Marque *Estorno/ajuste* para um valor
      negativo. Dá para criar uma categoria nova dentro de um tipo de fluxo.
      **Salvar e outro** mantém a data para lançar vários seguidos.
+     - **Forma de pagamento** (Pix, Débito, Crédito, Dinheiro) é opcional.
+       No **Crédito** aparece *Em quantas parcelas?*: digite o valor TOTAL da
+       compra e o app cria uma parcela por mês, no mesmo dia (o centavo que
+       sobra vai na 1ª). As parcelas futuras ficam em "N parcelas a vencer" e
+       só entram nos painéis quando o dia chega. Ao apagar uma parcela, dá para
+       apagar só ela ou ela e as próximas.
+     - **Repetir todo mês** cria um lançamento recorrente (veja abaixo).
+   - **Recorrentes** (Mais → Lançamentos recorrentes): aluguel, assinaturas,
+     salário. No dia de cada mês aparece no Resumo e na Entrada o aviso
+     *Para lançar*. Confira o valor e toque em **Lançar** ou **Não lançar**: o
+     aviso só some quando você escolhe, mesmo que você abra o app dias depois
+     (meses atrasados aparecem todos).
+   - **Selecionar vários** (Entrada): marque lançamentos para trocar a
+     categoria de todos de uma vez ou apagá-los.
+   - **Buscar** acha texto na observação, na categoria e na forma de pagamento;
+     digitando um número (ex.: `18` ou `18,90`), acha esse valor.
    - **Entrada → Importar extrato**: escolha o arquivo do banco — **OFX**
      (o mais confiável; quase todo banco exporta), **CSV**, **PDF** ou a
      planilha `.xlsx`/`.xls` do banco. Abre uma lista para conferir:
-     - cada linha já vem com uma categoria: a que você usou antes para a mesma
-       descrição ("UBER *TRIP 1234" e "Uber Trip 9876" contam como iguais) ou,
+     - cada linha já vem com uma categoria: a da sua **regra** (Mais → Regras
+       do extrato: "descrição contém *uber*" → Transporte; vale a regra de
+       texto mais longo), senão a que você usou antes para a mesma descrição ("UBER *TRIP 1234" e "Uber Trip 9876" contam como iguais) ou,
        sem histórico, uma genérica marcada em amarelo ("Outros…");
-     - trocar a categoria de uma linha troca a das linhas iguais;
+     - trocar a categoria de uma linha troca a das linhas iguais, e aparece
+       **Sempre usar esta categoria** para criar a regra na hora;
      - a descrição do banco vira a observação (dá para editar);
      - vêm **desmarcadas**: linhas que parecem já lançadas (mesmo valor, até 2
        dias de diferença) e o **pagamento da fatura do cartão** (se você lança
        as compras do cartão, contar o pagamento duplicaria o gasto);
      - fatura de cartão em CSV/PDF: as compras viram saídas. Se o sinal vier
-       trocado, marque **Inverter entradas e saídas**;
+       trocado, marque **Inverter entradas e saídas**. As compras da fatura
+       entram com a forma de pagamento Crédito;
      - PDF é lido "de melhor esforço" (PDF não tem tabela de verdade): confira
        antes. PDF com senha pede a senha, que não fica guardada. PDF escaneado
        (foto) não é lido: use o OFX ou CSV.
@@ -69,7 +88,17 @@ cópia fora do celular, o app exporta um backup no formato da planilha.
      cotação do dólar. O formulário já vem com os saldos do último mês; toque
      num mês da lista para corrigi-lo. **+ Adicionar conta** cria uma conta nova
      (em R$ ou US$).
-6. **Backup**: Mais → **Baixar backup (.xlsx)** gera a sua planilha (com
+   - **Metas** (Patrimônio): um objetivo com as contas que contam para ele e o
+     alvo em valor fixo (ex.: R$ 30.000) ou em meses do seu gasto médio
+     (ex.: reserva de 6 meses). O progresso usa o saldo do último mês lançado.
+   - **Organizar** (Mais): renomear, mudar o tipo, arquivar (some das listas,
+     o histórico fica) ou apagar categorias — apagar uma categoria em uso pede
+     para onde mover os lançamentos; renomear, arquivar ou apagar contas do
+     patrimônio (conta com saldo lançado só pode ser arquivada). Atenção: se
+     você renomear uma categoria e depois reimportar a planilha antiga, o nome
+     antigo volta como categoria vazia (é só arquivar ou apagar).
+6. **Backup**: Mais → **Compartilhar backup** (no celular: manda direto para
+   Drive, WhatsApp, e-mail…) ou **Baixar backup (.xlsx)** gera a sua planilha (com
    fórmulas, tabelas e gráficos) com todos os dados de hoje. Ela abre no Excel e
    guarda, numa aba oculta, a cópia completa do app. Importada de volta, o app
    pergunta: **Restaurar** (substitui tudo, exatamente como estava) ou
@@ -173,7 +202,8 @@ npm run dev
 ```
 src/data/      leitura da planilha (SheetJS), normalização, IndexedDB, CSV,
                edição no app e mescla (edicao.ts), backup .xlsx (exportarPlanilha.ts),
-               dados do "começar do zero" (modeloInicial.ts)
+               dados do "começar do zero" (modeloInicial.ts), recorrentes.ts,
+               organizar.ts (lote, categorias, contas, regras, metas)
 src/data/extrato/  extrato do banco: OFX, CSV, PDF (pdf.js) e a conferência
                (sugestão de categoria, repetidas, fatura) — conciliar.ts
 src/metrics/   todas as contas (funções puras, testadas)

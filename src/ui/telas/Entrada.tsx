@@ -2,6 +2,8 @@
 // chips dos filtros ativos, ordenação, total filtrado, detalhes e CSV.
 // Botão "+" para lançar uma entrada nova; nos detalhes, corrigir ou apagar.
 // "Importar extrato": lê OFX/CSV/PDF do banco e abre a lista para conferir.
+// "Selecionar": marca vários lançamentos para trocar a categoria ou apagar.
+// Também mostra os avisos de recorrentes e as parcelas futuras.
 import { useEffect, useMemo, useState } from 'react';
 import { gerarCsv } from '../../data/csv';
 import { CHAVE_SEM_CATEGORIA, SEM_CATEGORIA } from '../../data/normalizar';
@@ -21,6 +23,9 @@ import { Botao, Cartao, Chip, EstadoVazio, Moeda } from '../componentes/base';
 import { BottomSheet } from '../componentes/BottomSheet';
 import { FormLancamento } from '../componentes/FormLancamento';
 import { BotaoImportarExtrato } from '../componentes/ImportarExtrato';
+import { AvisoRecorrentes } from '../componentes/Recorrentes';
+import { tiposDeFluxo } from '../../data/edicao';
+import { trocarCategoriaEmLote } from '../../data/organizar';
 import { IconeAdicionar, IconeBusca, IconeDownload, IconeEditar, IconeFiltro } from '../componentes/Icones';
 import { useApp } from '../estado/AppEstado';
 import { centavosParaCampo, dataBr, lerReaisDigitados, moeda } from '../formato';
@@ -42,7 +47,39 @@ function alternar<T>(lista: T[] | undefined, item: T): T[] {
 }
 
 export function TelaEntrada() {
-  const { base, periodo, filtro, definirFiltro, prefs } = useApp();
+  const { base, periodo, filtro, definirFiltro, prefs, alterar, removerLancamentos, futuros } = useApp();
+  // Modo seleção (vários de uma vez).
+  const [selecionando, setSelecionando] = useState(false);
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [loteCategoria, setLoteCategoria] = useState('');
+  const [confirmarApagarLote, setConfirmarApagarLote] = useState(false);
+  const [erroLote, setErroLote] = useState('');
+  const [verFuturos, setVerFuturos] = useState(false);
+  const sairDaSelecao = () => {
+    setSelecionando(false);
+    setSelecionados(new Set());
+    setLoteCategoria('');
+    setConfirmarApagarLote(false);
+    setErroLote('');
+  };
+  const alternarSelecao = (id: string) =>
+    setSelecionados((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(id)) novo.delete(id);
+      else novo.add(id);
+      return novo;
+    });
+  const aplicarLote = async (acao: 'categoria' | 'apagar') => {
+    setErroLote('');
+    try {
+      const ids = [...selecionados];
+      if (acao === 'categoria') await alterar((d, agora) => trocarCategoriaEmLote(d, ids, loteCategoria, agora));
+      else await removerLancamentos(ids);
+      sairDaSelecao();
+    } catch (e) {
+      setErroLote(e instanceof Error ? e.message : 'Não consegui aplicar.');
+    }
+  };
   const [ordem, setOrdem] = useState('data:desc');
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [detalhe, setDetalhe] = useState<Lancamento | null>(null);
@@ -87,6 +124,7 @@ export function TelaEntrada() {
 
   return (
     <div className="space-y-3">
+      <AvisoRecorrentes />
       <div>
         <BotaoImportarExtrato className="w-full" />
         {base!.lancamentos.length === 0 && (
@@ -101,7 +139,8 @@ export function TelaEntrada() {
           <input
             type="search"
             className="w-full bg-transparent outline-none"
-            placeholder="Buscar na observação"
+            placeholder="Buscar: texto, categoria ou valor"
+            aria-label="Buscar por observação, categoria, forma de pagamento ou valor"
             value={filtro.busca ?? ''}
             onChange={(e) => mudar({ busca: e.target.value || undefined })}
           />
@@ -133,6 +172,28 @@ export function TelaEntrada() {
           </button>
         </div>
       </div>
+      {lista.length > 0 && (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          {selecionando ? (
+            <>
+              <span className="text-slate-600">{selecionados.size} selecionado(s)</span>
+              <span className="flex gap-3">
+                <button type="button" className="min-h-9 font-medium text-marca" onClick={() => setSelecionados(new Set(lista.slice(0, limite).map((l) => l.id)))}>Todos da lista</button>
+                <button type="button" className="min-h-9 font-medium text-slate-600" onClick={sairDaSelecao}>Cancelar</button>
+              </span>
+            </>
+          ) : (
+            <>
+              {futuros.length > 0 ? (
+                <button type="button" className="min-h-9 text-left text-slate-600 underline" onClick={() => setVerFuturos(true)}>
+                  {futuros.length} parcela(s) a vencer
+                </button>
+              ) : <span />}
+              <button type="button" className="min-h-9 font-medium text-marca" onClick={() => setSelecionando(true)}>Selecionar vários</button>
+            </>
+          )}
+        </div>
+      )}
 
       {lista.length === 0 ? (
         <EstadoVazio
@@ -145,12 +206,17 @@ export function TelaEntrada() {
           <ul className="divide-y divide-slate-100">
             {lista.slice(0, limite).map((l) => (
               <li key={l.id}>
-                <button className="flex w-full items-start gap-3 px-4 py-3 text-left active:bg-slate-50" onClick={() => setDetalhe(l)}>
+                <button className={`flex w-full items-start gap-3 px-4 py-3 text-left active:bg-slate-50 ${selecionados.has(l.id) ? 'bg-marca-clara' : ''}`}
+                  aria-pressed={selecionando ? selecionados.has(l.id) : undefined}
+                  onClick={() => (selecionando ? alternarSelecao(l.id) : setDetalhe(l))}>
+                  {selecionando && (
+                    <input type="checkbox" readOnly tabIndex={-1} aria-hidden="true" className="mt-0.5 size-5 shrink-0" checked={selecionados.has(l.id)} />
+                  )}
                   <span className="numeros w-11 shrink-0 pt-0.5 text-xs text-slate-500">{dataBr(l.data).slice(0, 5)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{l.fluxo || SEM_CATEGORIA}</span>
                     <span className="block truncate text-xs text-slate-500">
-                      {nomeDoTipo(base!, l.tipoChave)}{l.observacao && ` · ${l.observacao}`}
+                      {nomeDoTipo(base!, l.tipoChave)}{l.formaPagamento && ` · ${l.formaPagamento}`}{l.observacao && ` · ${l.observacao}`}
                     </span>
                   </span>
                   <Moeda centavos={l.valorCentavos}
@@ -183,6 +249,8 @@ export function TelaEntrada() {
               ['Tipo de fluxo', nomeDoTipo(base!, detalhe.tipoChave)],
               ['Classificação', detalhe.classificacao],
               ['Observação', detalhe.observacao || '—'],
+              ['Forma de pagamento', detalhe.formaPagamento ?? '—'],
+              ...(detalhe.parcela ? [['Parcela', `${detalhe.parcela.numero} de ${detalhe.parcela.total}`]] : []),
               ['Origem', detalhe.linha ? `Planilha, aba Entrada, linha ${detalhe.linha}` : 'Lançado no app'],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4 border-b border-slate-100 pb-2">
@@ -194,15 +262,65 @@ export function TelaEntrada() {
       </BottomSheet>
       {prefs.ocultarValores && <p className="text-center text-xs text-slate-400">Valores ocultos. Toque no olho no topo para mostrar.</p>}
 
-      {/* Espaço para o botão "+" não cobrir o último item. */}
-      <div className="h-16" aria-hidden="true" />
-      <button
+      {/* Espaço para o botão "+" (ou a barra da seleção) não cobrir o último item. */}
+      <div className={selecionando ? 'h-48' : 'h-16'} aria-hidden="true" />
+      {selecionando && (
+        <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 border-t border-slate-200 bg-white p-3 shadow-lg">
+          <div className="mx-auto max-w-3xl space-y-2 text-sm">
+            <div className="flex gap-2">
+              <select aria-label="Nova categoria para os selecionados" className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-2"
+                value={loteCategoria} onChange={(e) => setLoteCategoria(e.target.value)}>
+                <option value="">Trocar categoria para…</option>
+                {tiposDeFluxo(base!.categorias).map((t) => (
+                  <optgroup key={t.chave} label={t.nome}>
+                    {base!.categorias.filter((c) => c.tipoChave === t.chave && !c.arquivada).map((c) => <option key={c.chave} value={c.chave}>{c.nome}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              <Botao desativado={!loteCategoria || selecionados.size === 0} aoTocar={() => aplicarLote('categoria')}>Aplicar</Botao>
+            </div>
+            {confirmarApagarLote ? (
+              <div className="flex gap-2">
+                <Botao variante="secundario" className="flex-1" aoTocar={() => setConfirmarApagarLote(false)}>Não</Botao>
+                <Botao variante="perigo" className="flex-1" aoTocar={() => aplicarLote('apagar')}>Apagar {selecionados.size}</Botao>
+              </div>
+            ) : (
+              <Botao variante="perigo" className="w-full" desativado={selecionados.size === 0} aoTocar={() => setConfirmarApagarLote(true)}>
+                Apagar selecionados
+              </Botao>
+            )}
+            {erroLote && <p className="text-gasto" role="alert">{erroLote}</p>}
+          </div>
+        </div>
+      )}
+      <BottomSheet aberto={verFuturos} titulo="Parcelas a vencer" aoFechar={() => setVerFuturos(false)}>
+        <p className="text-sm text-slate-600">
+          Parcelas de compras no crédito com data futura. Elas entram nos painéis quando o dia chegar. Toque numa para
+          corrigir ou apagar.
+        </p>
+        <ul className="mt-3 divide-y divide-slate-100">
+          {futuros.map((l) => (
+            <li key={l.id}>
+              <button type="button" className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm"
+                onClick={() => { setVerFuturos(false); setForm({ editando: l }); }}>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{l.observacao || l.fluxo}</span>
+                  <span className="block text-xs text-slate-500">{dataBr(l.data)} · {l.fluxo}</span>
+                </span>
+                <Moeda centavos={l.valorCentavos} className="shrink-0" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-sm font-medium">Total: <Moeda centavos={totalDosLancamentos(futuros)} /></p>
+      </BottomSheet>
+      {!selecionando && <button
         className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex size-14 items-center justify-center rounded-full bg-marca text-sobre shadow-lg active:bg-teal-800 md:right-[max(1rem,calc(50vw-24rem+1rem))]"
         aria-label="Novo lançamento"
         onClick={() => setForm({ editando: null })}
       >
         <IconeAdicionar width={28} height={28} />
-      </button>
+      </button>}
       <FormLancamento aberto={form !== null} editando={form?.editando} aoFechar={() => setForm(null)} />
     </div>
   );

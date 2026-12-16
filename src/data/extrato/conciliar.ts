@@ -12,11 +12,11 @@
 
 import type { DadosLancamento } from '../edicao';
 import { chaveDe } from '../texto';
-import type { Categoria, Chave, Lancamento } from '../tipos';
+import type { Categoria, Chave, FormaPagamento, Lancamento, RegraExtrato } from '../tipos';
 import { semAcento, type LinhaExtrato } from './tipos';
 
 
-export type MotivoSugestao = 'historico' | 'padrao' | 'fatura';
+export type MotivoSugestao = 'regra' | 'historico' | 'padrao' | 'fatura';
 export type MotivoDesmarcada = 'repetida' | 'fatura';
 
 /** Uma linha do extrato pronta para a tela de conferência. */
@@ -79,8 +79,20 @@ function diasEntre(a: string, b: string): number {
 
 /** Categoria padrão quando não há histórico: "Outros…" do lado certo, ou a primeira. */
 export function categoriaPadrao(categorias: readonly Categoria[], entrada: boolean): Categoria | undefined {
-  const doLado = categorias.filter((c) => (entrada ? c.classificacao === 'Receita' : c.classificacao === 'Despesa'));
-  return doLado.find((c) => c.chave.startsWith('outros')) ?? doLado[0] ?? categorias[0];
+  const ativas = categorias.filter((c) => !c.arquivada);
+  const doLado = ativas.filter((c) => (entrada ? c.classificacao === 'Receita' : c.classificacao === 'Despesa'));
+  return doLado.find((c) => c.chave.startsWith('outros')) ?? doLado[0] ?? ativas[0];
+}
+
+/**
+ * Regra que vale para a descrição: a de texto MAIS LONGO que aparece nela
+ * ("uber eats" ganha de "uber"). Sem acento e sem diferenciar maiúsculas.
+ */
+export function regraQueVale(descricao: string, regras: readonly RegraExtrato[]): RegraExtrato | undefined {
+  const d = semAcento(descricao);
+  return regras
+    .filter((r) => d.includes(semAcento(r.contem)))
+    .sort((a, b) => b.contem.length - a.contem.length)[0];
 }
 
 /**
@@ -91,8 +103,10 @@ export function prepararConferencia(
   linhas: readonly LinhaExtrato[],
   categorias: readonly Categoria[],
   lancamentos: readonly Lancamento[],
+  regras: readonly RegraExtrato[] = [],
 ): ItemConferencia[] {
-  const porChave = new Map(categorias.map((c) => [c.chave, c]));
+  // Só sugere categorias em uso (arquivadas ficam de fora).
+  const porChave = new Map(categorias.filter((c) => !c.arquivada).map((c) => [c.chave, c]));
 
   // Memória: descrição (e primeira palavra) + lado → categoria mais usada.
   const memoria = new Map<string, Map<Chave, number>>();
@@ -133,7 +147,13 @@ export function prepararConferencia(
       item.marcada = false;
       item.desmarcada = 'fatura';
     } else {
-      categoriaChave = maisUsada(`${lado}${k}`) ?? maisUsada(`${lado}~${primeiraPalavra(k)}`);
+      const regra = regraQueVale(linha.descricao, regras);
+      if (regra && porChave.has(regra.categoriaChave)) {
+        categoriaChave = regra.categoriaChave;
+        sugestao = 'regra';
+      } else {
+        categoriaChave = maisUsada(`${lado}${k}`) ?? maisUsada(`${lado}~${primeiraPalavra(k)}`);
+      }
       if (!categoriaChave) {
         sugestao = 'padrao';
         categoriaChave = categoriaPadrao(categorias, entrada)?.chave;
@@ -166,6 +186,7 @@ export function prepararConferencia(
 export function itensParaLancamentos(
   itens: readonly Pick<ItemConferencia, 'linha' | 'categoriaChave' | 'marcada'>[],
   categorias: readonly Categoria[],
+  formaPagamento?: FormaPagamento,
 ): DadosLancamento[] {
   const porChave = new Map(categorias.map((c) => [c.chave, c]));
   return itens
@@ -173,6 +194,12 @@ export function itensParaLancamentos(
     .map((i) => {
       const c = porChave.get(i.categoriaChave);
       if (!c) throw new Error(`Escolha a categoria de "${i.linha.descricao}".`);
-      return { data: i.linha.data, valorCentavos: valorDoLancamento(i.linha, c), fluxo: c.nome, observacao: i.linha.descricao };
+      return {
+        data: i.linha.data,
+        valorCentavos: valorDoLancamento(i.linha, c),
+        fluxo: c.nome,
+        observacao: i.linha.descricao,
+        ...(formaPagamento ? { formaPagamento } : {}),
+      };
     });
 }

@@ -21,6 +21,7 @@ import { mesesDoPeriodo, periodoDeMeses, rotuloMesCurto } from '../../metrics/pe
 import { anosComPatrimonio, intervaloPatrimonio } from '../../metrics/selecao';
 import { Botao, Cartao, Chip, EstadoVazio, Moeda, TituloSecao } from '../componentes/base';
 import { FormPatrimonio } from '../componentes/FormPatrimonio';
+import { CartaoMetas } from '../componentes/Metas';
 import { IconeEditar } from '../componentes/Icones';
 import { CORES, Grafico, type OpcoesGrafico } from '../componentes/Grafico';
 import { useApp } from '../estado/AppEstado';
@@ -105,6 +106,7 @@ export function TelaPatrimonio() {
         ))}
       </div>
       <p className="-mt-2 text-xs text-slate-500">Mostrando {rotuloMesCurto(mesInicio)} a {rotuloMesCurto(mesFim)}.</p>
+      <CartaoMetas />
       <div className="grid grid-cols-2 gap-3">
         <Cartao className="col-span-2" rotulo="Riqueza">
           <p className="text-sm text-slate-500">Riqueza {resumo && `em ${rotuloMesCurto(resumo.atual.mes)}`}</p>
