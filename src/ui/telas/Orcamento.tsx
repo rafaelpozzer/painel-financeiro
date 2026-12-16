@@ -87,7 +87,7 @@ export function TelaOrcamento() {
                     <p className="font-medium">{item.nome} <span className="text-xs font-normal text-slate-500">· meta {percentual(item.percentual, 0)}</span></p>
                     <p className="text-sm text-slate-600"><Moeda centavos={item.realizado} /> de <Moeda centavos={item.planejado} /></p>
                   </div>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-white ${COR_STATUS[item.status]}`}>{NOME_STATUS[item.status]}</span>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-sobre ${COR_STATUS[item.status]}`}>{NOME_STATUS[item.status]}</span>
                 </div>
                 <Barra usado={item.usado} status={item.status} projecao={item.projecao !== null && item.planejado > 0 ? item.projecao / item.planejado : null} />
                 <p className="mt-1.5 text-xs text-slate-500">

@@ -7,6 +7,52 @@
   --color-receita: #059669;
   --color-gasto: #dc2626;
   --color-investido: #2563eb;
+  /* Texto SOBRE cores fortes (botão principal, selos). */
+  --color-sobre: #ffffff;
+  /* Fundo da página. */
+  --color-fundo: #f1f5f9;
+}
+
+/* =============================================================================
+   Modo escuro: em vez de repetir "dark:" em cada componente, trocamos a
+   paleta. Os cinzas (slate) se invertem e o "branco" dos cartões vira um
+   cinza-escuro. O atributo data-tema="escuro" é colocado no <html> por
+   src/ui/tema.ts (e pelo script do index.html, para não piscar).
+   ============================================================================= */
+:root[data-tema='escuro'] {
+  color-scheme: dark;
+  --color-fundo: oklch(17% 0.03 264);
+  --color-white: oklch(24.5% 0.038 262);            /* cartões */
+  --color-slate-50: oklch(28% 0.04 261);
+  --color-slate-100: oklch(31% 0.042 260);
+  --color-slate-200: oklch(37.2% 0.044 257.287);
+  --color-slate-300: oklch(44.6% 0.043 257.281);
+  --color-slate-400: oklch(60% 0.045 257);
+  --color-slate-500: oklch(72% 0.04 256.788);
+  --color-slate-600: oklch(82% 0.025 253);
+  --color-slate-700: oklch(90% 0.015 255);
+  --color-slate-800: oklch(95% 0.008 248);
+
+  --color-marca: #2dd4bf;
+  --color-marca-clara: oklch(32% 0.06 180);
+  --color-receita: #34d399;
+  --color-gasto: #f87171;
+  --color-investido: #60a5fa;
+  --color-sobre: #0f172a;
+
+  --color-teal-50: oklch(30% 0.05 180);
+  --color-teal-800: #14b8a6;
+  --color-teal-900: oklch(92% 0.05 180);
+  --color-amber-50: oklch(29% 0.06 70);
+  --color-amber-200: oklch(45% 0.1 70);
+  --color-amber-300: oklch(50% 0.11 70);
+  --color-amber-600: oklch(82% 0.16 80);
+  --color-amber-700: oklch(85% 0.15 82);
+  --color-amber-800: oklch(90% 0.1 85);
+  --color-red-50: oklch(28% 0.07 25);
+  --color-red-300: oklch(52% 0.15 25);
+  --color-emerald-50: oklch(28% 0.05 160);
+  --color-emerald-800: oklch(90% 0.08 160);
 }
 
 html,
@@ -18,10 +64,18 @@ body,
 body {
   /* Fonte do sistema: nenhuma fonte externa é carregada. */
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--color-fundo);
+  color: var(--color-slate-800);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* No celular, campos com fonte < 16px fazem o iPhone dar zoom ao tocar. */
+input,
+select,
+textarea {
+  font-size: max(16px, 1em);
 }
 
 /* Números alinhados (R$ em colunas). */

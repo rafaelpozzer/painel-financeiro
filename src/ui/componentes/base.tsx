@@ -75,7 +75,7 @@ export function Botao({ children, aoTocar, variante = 'primario', className = ''
   children: ReactNode; aoTocar?: () => void; variante?: 'primario' | 'secundario' | 'perigo'; className?: string; desativado?: boolean;
 }) {
   const cores = {
-    primario: 'bg-marca text-white active:bg-teal-800',
+    primario: 'bg-marca text-sobre active:bg-teal-800',
     secundario: 'bg-white text-slate-800 border border-slate-300 active:bg-slate-100',
     perigo: 'bg-white text-gasto border border-red-300 active:bg-red-50',
   }[variante];

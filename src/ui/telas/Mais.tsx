@@ -1,11 +1,18 @@
 // Tela Mais: acesso às outras telas, importação, dados guardados e privacidade.
 import { useState } from 'react';
-import { Botao, Cartao, TituloSecao } from '../componentes/base';
+import { Botao, Cartao, Chip, TituloSecao } from '../componentes/base';
 import { BottomSheet } from '../componentes/BottomSheet';
 import { BotaoDemo, BotaoImportar, DetalhesImportacao } from '../componentes/Importacao';
 import { IconeDireita } from '../componentes/Icones';
 import { useApp, type Tela } from '../estado/AppEstado';
 import { dataHoraBr } from '../formato';
+import { useEscolhaTema, type EscolhaTema } from '../tema';
+
+const TEMAS: { valor: EscolhaTema; nome: string }[] = [
+  { valor: 'sistema', nome: 'Igual ao celular' },
+  { valor: 'claro', nome: 'Claro' },
+  { valor: 'escuro', nome: 'Escuro' },
+];
 
 const ATALHOS: { tela: Tela; nome: string; descricao: string }[] = [
   { tela: 'gastos', nome: 'Para onde vai o dinheiro', descricao: 'Gastos por tipo e categoria' },
@@ -17,6 +24,7 @@ export function TelaMais() {
   const { irPara, dados, erroImportacao, apagarDados } = useApp();
   const [detalhes, setDetalhes] = useState(false);
   const [confirmarApagar, setConfirmarApagar] = useState(false);
+  const [tema, setTema] = useEscolhaTema();
   const resumo = dados!.resumo;
 
   return (
@@ -47,6 +55,13 @@ export function TelaMais() {
         </div>
         <p className="mt-2 text-xs text-slate-500">Importar de novo substitui todos os lançamentos. Metas editadas no app são mantidas.</p>
         {erroImportacao && <p className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-gasto">{erroImportacao}</p>}
+      </Cartao>
+
+      <Cartao rotulo="Aparência">
+        <TituloSecao>Aparência</TituloSecao>
+        <div className="flex flex-wrap gap-2">
+          {TEMAS.map((t) => <Chip key={t.valor} ativo={tema === t.valor} aoTocar={() => setTema(t.valor)}>{t.nome}</Chip>)}
+        </div>
       </Cartao>
 
       <Cartao rotulo="Privacidade">

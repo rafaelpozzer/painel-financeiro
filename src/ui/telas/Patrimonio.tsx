@@ -62,7 +62,7 @@ export function TelaPatrimonio() {
     color: CORES.serie,
     tooltip: { trigger: 'item', valueFormatter: (v: number) => moeda(v, oc) },
     series: [{
-      type: 'pie', radius: ['45%', '75%'], label: { show: false }, itemStyle: { borderColor: '#fff', borderWidth: 2 },
+      type: 'pie', radius: ['45%', '75%'], label: { show: false },
       data: (composicao?.contas ?? []).filter((c) => c.valor > 0).map((c) => ({ name: c.nome, value: c.valor })),
     }],
   }), [composicao, oc]);

@@ -27,7 +27,7 @@ export function BottomSheet({ aberto, titulo, aoFechar, children, rodape }: Prop
   if (!aberto) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label={titulo}>
-      <button className="absolute inset-0 bg-slate-900/40" aria-label="Fechar" onClick={aoFechar} />
+      <button className="absolute inset-0 bg-black/50" aria-label="Fechar" onClick={aoFechar} />
       <div className="relative flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-xl md:rounded-2xl">
         <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-slate-300 md:hidden" />
         <div className="flex items-center justify-between px-4 pb-2 pt-3">

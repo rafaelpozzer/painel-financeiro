@@ -34,7 +34,6 @@ export function TelaGastos() {
     tooltip: { trigger: 'item', valueFormatter: (v: number) => moeda(v, oc) },
     series: [{
       type: 'pie', radius: ['48%', '78%'], center: ['50%', '50%'], avoidLabelOverlap: true,
-      itemStyle: { borderColor: '#fff', borderWidth: 2 },
       label: { show: false },
       data: fatias.filter((f) => f.valor > 0).map((f) => ({ name: f.nome, value: f.valor, chave: f.chave })),
     }],
