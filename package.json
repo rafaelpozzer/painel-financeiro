@@ -1,0 +1,26 @@
+{
+  "name": "painel-financeiro",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Painel financeiro pessoal (PWA) que lê a planilha ControleFinanceiro_VR.xlsx. Os dados nunca saem do aparelho.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "gerar:falsa": "node scripts/gerar-planilha-falsa.ts",
+    "limpar:modelo": "node scripts/limpar-modelo.ts"
+  },
+  "dependencies": {
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "fflate": "^0.8.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

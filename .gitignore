@@ -1,0 +1,24 @@
+# Dependências e build
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.tsbuildinfo
+
+# PRIVACIDADE: nenhuma planilha entra no repositório...
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+# ...exceto o modelo VAZIO (sem dados, metadados limpos).
+!dados/ControleFinanceiro_VR.xlsx
+
+# Arquivos temporários do Excel / sistema
+~$*
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
